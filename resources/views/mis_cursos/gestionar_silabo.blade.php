@@ -170,7 +170,22 @@
     /* Estilos Rúbricas Mejorados */
     .rubrica-item { 
         transition: all 0.3s ease; 
-        border: 1px solid #e2e8f0 !important; 
+        border: 1.5px solid #93c5fd !important; 
+    }
+    .rubrica-item > .card-header {
+        background: linear-gradient(135deg, #0F47AD 0%, #1a5cd1 100%) !important;
+        color: #ffffff !important;
+        border-bottom: 2px solid #0c3b8f !important;
+    }
+    .rubrica-item > .card-header .text-dark,
+    .rubrica-item > .card-header .form-label {
+        color: #ffffff !important;
+    }
+    .rubrica-item > .card-header .btn-outline-primary,
+    .rubrica-item > .card-header .btn-outline-secondary {
+        background-color: rgba(255, 255, 255, 0.94) !important;
+        color: #0F47AD !important;
+        border-color: transparent !important;
     }
     
     .rubrica-item:hover { 
@@ -391,10 +406,15 @@
                                     <label class="form-label small fw-bold">Nombre de la Materia / Curso</label>
                                     <input type="text" class="form-control bg-white fw-bold" value="{{ $curso->planEstudio->materia }}" readonly>
                                 </div>
+                                @php
+                                    $esNoUnivSil = (bool)preg_match('/t[eé]cnic|libre/i', (string)($curso->planEstudio->programa->categoria ?? ($curso->planEstudio->nivel ?? '')));
+                                @endphp
+                                @if(!$esNoUnivSil)
                                 <div class="col-md-2">
                                     <label class="form-label small fw-bold">Créditos</label>
                                     <input type="number" class="form-control bg-white text-center fw-bold" value="{{ $curso->planEstudio->creditos ?? 4 }}" readonly>
                                 </div>
+                                @endif
 
                                 <div class="col-md-3">
                                     <label class="form-label small fw-bold">Duración (Semanas)</label>
@@ -678,7 +698,7 @@
                                                 <span class="input-group-text">Cant.</span>
                                                 <input type="number" name="rubrica_cantidad[]" class="form-control" value="{{ $rub_array['cantidad'] }}">
                                             </div>
-                                            <div class="input-group input-group-sm" style="width: 120px;">
+                                            <div class="input-group input-group-sm" style="width: 150px;">
                                                 <span class="input-group-text">Puntos</span>
                                                 <input type="number" name="rubrica_valor[]" class="form-control" value="{{ $rub_array['valor'] }}">
                                             </div>
@@ -1086,7 +1106,7 @@ function nuevaRubrica() {
                 <div class="d-flex gap-3 align-items-center">
                     <div class="input-group input-group-sm shadow-sm" style="width: 150px;"><span class="input-group-text bg-white fw-bold text-muted">% Peso</span><input type="number" step="0.1" name="rubrica_porcentaje[]" class="form-control" placeholder="0"></div>
                     <div class="input-group input-group-sm shadow-sm" style="width: 120px;"><span class="input-group-text bg-white fw-bold text-muted">Cant.</span><input type="number" name="rubrica_cantidad[]" class="form-control" value="1"></div>
-                    <div class="input-group input-group-sm shadow-sm" style="width: 120px;"><span class="input-group-text bg-white fw-bold text-muted">Puntos</span><input type="number" name="rubrica_valor[]" class="form-control" value="100"></div>
+                    <div class="input-group input-group-sm shadow-sm" style="width: 150px;"><span class="input-group-text bg-white fw-bold text-muted">Puntos</span><input type="number" name="rubrica_valor[]" class="form-control" value="100"></div>
                 </div>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-xs btn-outline-primary" onclick="agregarColumnaRubrica(this)">+ Nivel</button>

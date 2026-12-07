@@ -269,7 +269,20 @@ if (!function_exists('generarHtmlTareasMoodle')) {
     .badge-assign { background-color: #dc3545; color: white; }
 
     /* Rúbricas */
-    .rubrica-item { transition: all 0.3s ease; border: 1px solid #e2e8f0 !important; background: #ffffff; }
+    .rubrica-item { transition: all 0.3s ease; border: 1.5px solid #93c5fd !important; background: #ffffff; }
+    .rubrica-item > .card-header {
+        background: linear-gradient(135deg, #0F47AD 0%, #1a5cd1 100%) !important;
+        color: #ffffff !important;
+        border-bottom: 2px solid #0c3b8f !important;
+    }
+    .rubrica-item > .card-header .text-dark,
+    .rubrica-item > .card-header .form-label { color: #ffffff !important; }
+    .rubrica-item > .card-header .btn-outline-primary,
+    .rubrica-item > .card-header .btn-outline-secondary {
+        background-color: rgba(255, 255, 255, 0.94) !important;
+        color: #0F47AD !important;
+        border-color: transparent !important;
+    }
     [data-theme="dark"] .rubrica-item { background: #1e293b; border-color: #334155 !important; }
     .rubrica-item:hover { box-shadow: 0 10px 25px rgba(0,0,0,0.08) !important; transform: translateY(-2px); }
     .tabla-rubrica-visual th { background-color: #f1f5f9; color: #475569; font-size: 0.7rem; text-align: center; font-weight: 800; border: 1px solid #e2e8f0; }
@@ -475,7 +488,7 @@ if (!function_exists('generarHtmlTareasMoodle')) {
                                     <label for="materia" class="form-label">Nombre de la Materia / Curso <span class="text-danger">*</span></label>
                                     <input type="text" name="materia" id="materia" class="form-control fw-bold" placeholder="Ej: Cultura, etnicidad y diversidad." value="{{ old('materia', $curso->materia) }}" required>
                                 </div>
-                                <div class="col-md-3">
+                                <div class="col-md-3" id="creditos_wrapper">
                                     <label for="creditos" class="form-label">Créditos</label>
                                     <input type="number" name="creditos" id="creditos" class="form-control" placeholder="Ej: 4" min="0" value="{{ old('creditos', $curso->creditos ?? 4) }}">
                                 </div>
@@ -887,7 +900,7 @@ if (!function_exists('generarHtmlTareasMoodle')) {
                                                 <span class="input-group-text">Cant.</span>
                                                 <input type="number" name="rubrica_cantidad[]" class="form-control" value="{{ $rub['cantidad'] ?? 1 }}">
                                             </div>
-                                            <div class="input-group input-group-sm" style="width: 120px;">
+                                            <div class="input-group input-group-sm" style="width: 150px;">
                                                 <span class="input-group-text">Puntos</span>
                                                 <input type="number" name="rubrica_valor[]" class="form-control" value="{{ $rub['valor'] ?? 100 }}">
                                             </div>
@@ -1785,7 +1798,7 @@ if (!function_exists('generarHtmlTareasMoodle')) {
                   <div class="d-flex gap-3 align-items-center">
                       <div class="input-group input-group-sm shadow-sm" style="width: 150px;"><span class="input-group-text bg-white fw-bold text-muted">% Peso</span><input type="number" step="0.1" name="rubrica_porcentaje[]" class="form-control" placeholder="0"></div>
                       <div class="input-group input-group-sm shadow-sm" style="width: 120px;"><span class="input-group-text bg-white fw-bold text-muted">Cant.</span><input type="number" name="rubrica_cantidad[]" class="form-control" value="1"></div>
-                      <div class="input-group input-group-sm shadow-sm" style="width: 120px;"><span class="input-group-text bg-white fw-bold text-muted">Puntos</span><input type="number" name="rubrica_valor[]" class="form-control" value="100"></div>
+                      <div class="input-group input-group-sm shadow-sm" style="width: 150px;"><span class="input-group-text bg-white fw-bold text-muted">Puntos</span><input type="number" name="rubrica_valor[]" class="form-control" value="100"></div>
                   </div>
                   <div class="d-flex gap-2">
                       <button type="button" class="btn btn-xs btn-outline-warning text-dark fw-semibold" onclick="asignarPuntajesRubrica(this)" title="Asignar o calcular puntajes para Moodle"><i class="bi bi-calculator me-1"></i>Puntajes Moodle</button>
@@ -2386,9 +2399,26 @@ No incluyas explicaciones adicionales, introducciones ni bloques de texto fuera 
       document.getElementById('formPlanEstudios').submit();
   }
 
+  function toggleCreditosPorPrograma(select) {
+      if (!select) return;
+      const wrapper = document.getElementById('creditos_wrapper');
+      const input = document.getElementById('creditos');
+      if (!wrapper || !input) return;
+      const selected = select.options[select.selectedIndex];
+      const cat = (selected ? (selected.getAttribute('data-categoria') || '') : '');
+      const esNoUniv = /t[eé]cnic|libre/i.test(cat);
+      if (esNoUniv) {
+          wrapper.classList.add('d-none');
+          input.value = 0;
+      } else {
+          wrapper.classList.remove('d-none');
+      }
+  }
+
   // Mantener costo propio del curso (no sobrescribir con el del programa)
   function actualizarPrecioPrograma(select) {
       if (!select) return;
+      toggleCreditosPorPrograma(select);
       const input = document.getElementById('precio_input');
       if (!input || input.value !== '') return;
       const selected = select.options[select.selectedIndex];
@@ -2402,6 +2432,9 @@ No incluyas explicaciones adicionales, introducciones ni bloques de texto fuera 
     sincronizarSilabo();
     inicializarResumenesMoodle();
     inicializarRubricasExistentes();
+
+    const progSel = document.getElementById('id_programa');
+    if (progSel) toggleCreditosPorPrograma(progSel);
 
     // Activar pestaña según sesión
     const activeTab = document.getElementById('active_tab_input')?.value || 'ficha_tecnica';

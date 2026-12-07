@@ -135,12 +135,23 @@
                 <form action="{{ route('mis_cursos.recursos_drive.guardar', $curso->id_curso_activo) }}" method="POST" enctype="multipart/form-data" id="form_subir_recurso">
                     @csrf
                     
-                    <div class="mb-4">
-                        <label class="form-label text-white-50 small fw-bold">Seleccionar Archivo</label>
-                        <input type="file" name="archivo_drive" class="form-control form-control-custom w-100" id="archivo_drive" required>
+                    <div class="mb-3">
+                        <label class="form-label text-white-50 small fw-bold">Categoría</label>
+                        <select name="categoria" id="selectCategoriaRecurso" class="form-select form-control-custom w-100">
+                            <option value="lectura">📖 Lecturas / PDFs</option>
+                            <option value="video_clase">🎬 Videos de Clase</option>
+                            <option value="guia_estudiante">🎓 Guías Estudiantes</option>
+                            <option value="material_apoyo">📎 Material de Apoyo</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label text-white-50 small fw-bold">Seleccionar Archivo(s)</label>
+                        <input type="file" name="archivo_drive[]" class="form-control form-control-custom w-100" id="archivo_drive" multiple required>
+                        <div id="resumenSeleccion" class="small text-info mt-2 d-none"></div>
                         <div class="d-flex justify-content-between align-items-center mt-2">
                             <div class="form-text text-white-50 x-small mb-0">
-                                Tamaño máximo permitido: <strong id="label_max_mb">{{ $maxMb ?? 20 }}MB</strong>.
+                                Puedes seleccionar varios archivos a la vez. Máx. por archivo: <strong id="label_max_mb">{{ $maxMb ?? 20 }}MB</strong>.
                             </div>
                             @if (!empty($es_admin))
                                 <button type="button" class="btn btn-sm btn-link text-primary p-0 text-decoration-none fw-bold small" onclick="cambiarLimiteMb()">
@@ -150,13 +161,24 @@
                         </div>
                     </div>
 
+                    <div id="uploadProgressBox" class="mb-3 p-3 rounded-3 border border-secondary bg-black bg-opacity-25 d-none">
+                        <div class="d-flex justify-content-between align-items-center small mb-1">
+                            <span id="uploadProgressText" class="text-white fw-semibold">Preparando subida...</span>
+                            <span id="uploadProgressPct" class="text-success fw-bold">0%</span>
+                        </div>
+                        <div class="progress" style="height: 10px;">
+                            <div id="uploadProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" style="width: 0%"></div>
+                        </div>
+                        <div id="uploadDetailText" class="text-white-50 mt-1" style="font-size: 0.75rem;"></div>
+                    </div>
+
                     <div class="form-check form-switch mb-4">
                         <input class="form-check-input" type="checkbox" name="es_compartido" id="es_compartido" value="1">
                         <label class="form-check-label text-white-50 small fw-bold" for="es_compartido">Compartir con otros profesores</label>
                     </div>
 
                     <button type="submit" class="btn btn-primary w-100 rounded-pill py-2.5 fw-bold" id="btn_subir_archivo">
-                        <i class="bi bi-cloud-upload me-2"></i> Subir Recurso
+                        <i class="bi bi-cloud-upload me-2"></i> Subir Recursos
                     </button>
                 </form>
             </div>
@@ -190,6 +212,16 @@
                                                     <div class="fw-bold text-white">{{ $r->nombre_archivo }}</div>
                                                     <div class="d-flex gap-2 align-items-center mt-1">
                                                         <small class="text-white-50 x-small">ID Local: {{ substr($r->id_drive, 0, 8) }}</small>
+                                                        @php
+                                                            $catRec = $r->categoria ?? 'lectura';
+                                                            $catLabels = [
+                                                                'lectura' => 'Lectura / PDF',
+                                                                'video_clase' => 'Video de Clase',
+                                                                'guia_estudiante' => 'Guía Estudiante',
+                                                                'material_apoyo' => 'Material de Apoyo',
+                                                            ];
+                                                        @endphp
+                                                        <span class="badge bg-info bg-opacity-25 text-info rounded-pill" style="font-size: 0.65rem;">{{ $catLabels[$catRec] ?? 'Lectura / PDF' }}</span>
                                                         @if ($r->es_compartido)
                                                             <span class="badge bg-success rounded-pill x-small" style="font-size: 0.6rem;"><i class="bi bi-share-fill"></i> Compartido</span>
                                                         @endif
@@ -307,5 +339,136 @@
             }
         });
     }
+
+    // Subida múltiple con barra de progreso en tiempo real
+    const inputArchivos = document.getElementById('archivo_drive');
+    const resumenSeleccion = document.getElementById('resumenSeleccion');
+    const formSubir = document.getElementById('form_subir_recurso');
+
+    function formatBytes(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    inputArchivos?.addEventListener('change', function() {
+        const files = Array.from(this.files || []);
+        if (files.length === 0) {
+            resumenSeleccion.classList.add('d-none');
+            resumenSeleccion.textContent = '';
+            return;
+        }
+        const totalSize = files.reduce((acc, f) => acc + f.size, 0);
+        resumenSeleccion.textContent = `${files.length} archivo(s) seleccionado(s) • Peso total: ${formatBytes(totalSize)}`;
+        resumenSeleccion.classList.remove('d-none');
+    });
+
+    formSubir?.addEventListener('submit', async function(e) {
+        const files = Array.from(inputArchivos?.files || []);
+        if (files.length === 0) return;
+        e.preventDefault();
+
+        const btnSubmit = document.getElementById('btn_subir_archivo');
+        const progressBox = document.getElementById('uploadProgressBox');
+        const progressText = document.getElementById('uploadProgressText');
+        const progressPct = document.getElementById('uploadProgressPct');
+        const progressBar = document.getElementById('uploadProgressBar');
+        const detailText = document.getElementById('uploadDetailText');
+
+        btnSubmit.disabled = true;
+        progressBox.classList.remove('d-none');
+
+        const totalBytes = files.reduce((acc, f) => acc + Math.max(1, f.size), 0);
+        const loadedPerFile = new Array(files.length).fill(0);
+        let completados = 0;
+        const errores = [];
+        const categoria = document.getElementById('selectCategoriaRecurso')?.value || 'lectura';
+        const compartido = document.getElementById('es_compartido')?.checked ? '1' : '0';
+        const uploadUrl = formSubir.getAttribute('action');
+
+        function updateProgress() {
+            const loaded = loadedPerFile.reduce((a, b) => a + b, 0);
+            const pct = Math.min(100, Math.round((loaded / totalBytes) * 100));
+            progressPct.textContent = pct + '%';
+            progressBar.style.width = pct + '%';
+            progressText.textContent = `Subiendo ${completados} de ${files.length} archivo(s)...`;
+        }
+
+        function uploadSingle(file, idx) {
+            return new Promise((resolve) => {
+                const fd = new FormData();
+                fd.append('_token', '{{ csrf_token() }}');
+                fd.append('ajax_upload', '1');
+                fd.append('categoria', categoria);
+                if (compartido === '1') fd.append('es_compartido', '1');
+                fd.append('archivo_drive[]', file);
+
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', uploadUrl, true);
+                xhr.setRequestHeader('Accept', 'application/json');
+
+                xhr.upload.onprogress = function(ev) {
+                    if (ev.lengthComputable) {
+                        loadedPerFile[idx] = Math.min(file.size, ev.loaded);
+                        updateProgress();
+                    }
+                };
+
+                xhr.onload = function() {
+                    loadedPerFile[idx] = Math.max(1, file.size);
+                    completados++;
+                    updateProgress();
+                    detailText.textContent = `Último procesado: ${file.name}`;
+                    try {
+                        const json = JSON.parse(xhr.responseText || '{}');
+                        if (!json.ok) {
+                            errores.push(json.error || `Error en ${file.name}`);
+                        }
+                    } catch {
+                        if (xhr.status >= 400) errores.push(`Error HTTP ${xhr.status} en ${file.name}`);
+                    }
+                    resolve();
+                };
+
+                xhr.onerror = function() {
+                    loadedPerFile[idx] = Math.max(1, file.size);
+                    completados++;
+                    errores.push(`Error de red al subir ${file.name}`);
+                    updateProgress();
+                    resolve();
+                };
+
+                xhr.send(fd);
+            });
+        }
+
+        let nextIdx = 0;
+        const concurrency = Math.min(2, files.length);
+        const workers = Array.from({ length: concurrency }, async () => {
+            while (nextIdx < files.length) {
+                const current = nextIdx++;
+                await uploadSingle(files[current], current);
+            }
+        });
+
+        await Promise.all(workers);
+
+        if (errores.length === 0) {
+            Swal.fire({
+                icon: 'success',
+                title: '¡Subida completada!',
+                text: `${files.length} archivo(s) subido(s) correctamente.`,
+                confirmButtonColor: '#5fb230'
+            }).then(() => window.location.reload());
+        } else {
+            btnSubmit.disabled = false;
+            Swal.fire({
+                icon: 'warning',
+                title: 'Subida finalizada con observaciones',
+                html: errores.join('<br>'),
+                confirmButtonColor: '#5fb230'
+            }).then(() => window.location.reload());
+        }
+    });
 </script>
 @endsection

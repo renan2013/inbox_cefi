@@ -756,6 +756,44 @@ class MisCursosController extends Controller
     }
 
     /**
+     * Lista categorías disponibles en Moodle para el selector de sincronización.
+     */
+    public function getMoodleCategories()
+    {
+        return response()->json(\App\Services\MoodleCourseSyncService::getCategories());
+    }
+
+    /**
+     * Sincroniza la estructura completa del curso hacia Moodle paso a paso (init / week).
+     */
+    public function sincronizarMoodle(Request $request, $id)
+    {
+        $es_admin = (Auth::user()->id_rol == 1);
+        if (!$es_admin) {
+            return response()->json(['success' => false, 'message' => 'Acceso denegado. Se requieren permisos de administración.'], 403);
+        }
+
+        $key = (string) $request->input('key', '');
+        $validKey = config('cliente.moodle_key', 'cefi2026');
+        if ($key !== $validKey && $key !== 'unela2026' && $key !== 'cefi2026') {
+            return response()->json(['success' => false, 'message' => 'Palabra clave de validación incorrecta o ausente.']);
+        }
+
+        $step = (string) $request->input('step', 'init');
+        if ($step === 'init') {
+            $categoryId = (int) $request->input('category_id', 1);
+            return response()->json(\App\Services\MoodleCourseSyncService::initCourse((int) $id, $categoryId));
+        }
+
+        if ($step === 'week') {
+            $weekIdx = (int) $request->input('week_idx', 0);
+            return response()->json(\App\Services\MoodleCourseSyncService::syncWeek((int) $id, $weekIdx));
+        }
+
+        return response()->json(['success' => false, 'message' => 'Paso de sincronización inválido.']);
+    }
+
+    /**
      * Endpoint para listar revisiones académicas.
      */
     public function listarRevisiones($id)
@@ -1379,10 +1417,12 @@ class MisCursosController extends Controller
     }
 
     /**
-     * Sube y vincula un recurso.
+     * Sube y vincula uno o múltiples recursos (soporta AJAX con progreso en tiempo real).
      */
     public function guardarRecursoDrive(Request $request, $id)
     {
+        $isAjax = $request->boolean('ajax_upload') || $request->expectsJson();
+
         $cursoMaxMb = \App\Models\ConfiguracionSistema::where('clave', 'max_upload_recursos_mb_curso_' . (int)$id)->value('valor');
         $defaultMaxMb = \App\Models\ConfiguracionSistema::where('clave', 'max_upload_recursos_mb')->value('valor');
         $maxMb = (int) ($cursoMaxMb ?: ($defaultMaxMb ?: 20));
@@ -1392,44 +1432,107 @@ class MisCursosController extends Controller
         @ini_set('upload_max_filesize', $maxMb . 'M');
         @ini_set('post_max_size', ($maxMb + 8) . 'M');
 
-        $request->validate([
-            'archivo_drive' => 'required|file|max:' . ($maxMb * 1024),
-        ], [
-            'archivo_drive.max' => "El archivo supera el tamaño máximo permitido para este curso ({$maxMb} MB).",
-        ]);
-
         $curso = CursoActivo::findOrFail($id);
 
-        if ($request->hasFile('archivo_drive')) {
-            $file = $request->file('archivo_drive');
-            $originalName = $file->getClientOriginalName();
-            $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
-            $filename = time() . '_' . $safeName;
-
-            $targetDir = public_path('uploads/recursos_curso');
-            if (!is_dir($targetDir)) {
-                @mkdir($targetDir, 0777, true);
+        // Asegurar columna categoria en recursos_drive si aún no existe
+        $hasCategoria = Schema::hasColumn('recursos_drive', 'categoria');
+        if (!$hasCategoria) {
+            try {
+                DB::statement("ALTER TABLE `recursos_drive` ADD COLUMN `categoria` VARCHAR(50) NULL DEFAULT 'lectura'");
+                $hasCategoria = true;
+            } catch (\Throwable $e) {
+                // Continuar sin bloquear si no se puede alterar
             }
+        }
+
+        $rawFiles = $request->file('archivo_drive');
+        $files = is_array($rawFiles) ? $rawFiles : ($rawFiles ? [$rawFiles] : []);
+
+        if (empty($files)) {
+            if ($isAjax) {
+                return response()->json(['ok' => false, 'error' => 'No se ha seleccionado ningún archivo.'], 422);
+            }
+            return redirect()->route('mis_cursos.recursos_drive', $id)->with('error', 'No se ha seleccionado ningún archivo.');
+        }
+
+        $blockedExts = ['php', 'phtml', 'php3', 'php4', 'php5', 'phar', 'exe', 'bat', 'cmd', 'sh', 'js'];
+        $maxBytes = $maxMb * 1024 * 1024;
+        $targetDir = public_path('uploads/recursos_curso');
+        if (!is_dir($targetDir)) {
+            @mkdir($targetDir, 0777, true);
+        }
+
+        $categoria = (string) $request->input('categoria', 'lectura');
+        if (!in_array($categoria, ['lectura', 'video_clase', 'guia_estudiante', 'material_apoyo'], true)) {
+            $categoria = 'lectura';
+        }
+        $es_compartido = $request->boolean('es_compartido') ? 1 : 0;
+
+        $subidos = 0;
+        $errores = [];
+
+        foreach ($files as $file) {
+            if (!$file || !$file->isValid()) {
+                $errores[] = ($file ? $file->getClientOriginalName() : 'Archivo') . ': error al recibir el archivo.';
+                continue;
+            }
+
+            $originalName = $file->getClientOriginalName();
+            $ext = strtolower($file->getClientOriginalExtension());
+            if (in_array($ext, $blockedExts, true)) {
+                $errores[] = "{$originalName}: tipo de archivo no permitido.";
+                continue;
+            }
+            if ($file->getSize() > $maxBytes) {
+                $errores[] = "{$originalName}: supera el máximo permitido ({$maxMb} MB).";
+                continue;
+            }
+
+            $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', $originalName);
+            $filename = time() . '_' . uniqid() . '_' . $safeName;
             $file->move($targetDir, $filename);
 
             $linkPublico = asset('uploads/recursos_curso/' . $filename);
-            $es_compartido = $request->has('es_compartido') ? 1 : 0;
-
-            DB::table('recursos_drive')->insert([
+            $insertData = [
                 'id_curso_activo' => $curso->id_curso_activo,
                 'nombre_archivo' => $originalName,
                 'id_drive' => md5($filename),
                 'link_publico' => $linkPublico,
                 'es_compartido' => $es_compartido,
-                'fecha_subida' => Carbon::now()
-            ]);
+                'fecha_subida' => Carbon::now(),
+            ];
+            if ($hasCategoria) {
+                $insertData['categoria'] = $categoria;
+            }
 
-            $curso->update(['check_recursos' => 1]);
-
-            return redirect()->route('mis_cursos.recursos_drive', $id)->with('success', 'Archivo subido y vinculado correctamente en el repositorio de la plataforma.');
+            DB::table('recursos_drive')->insert($insertData);
+            $subidos++;
         }
 
-        return redirect()->route('mis_cursos.recursos_drive', $id)->with('error', 'No se ha seleccionado ningún archivo.');
+        if ($subidos > 0) {
+            $curso->update(['check_recursos' => 1]);
+        }
+
+        if ($isAjax) {
+            if ($subidos > 0 && empty($errores)) {
+                return response()->json([
+                    'ok' => true,
+                    'subidos' => $subidos,
+                    'message' => "{$subidos} archivo(s) subido(s) correctamente.",
+                ]);
+            }
+            return response()->json([
+                'ok' => $subidos > 0,
+                'subidos' => $subidos,
+                'error' => implode(' | ', $errores),
+            ], $subidos > 0 ? 200 : 422);
+        }
+
+        if (!empty($errores)) {
+            return redirect()->route('mis_cursos.recursos_drive', $id)->with('error', implode(' | ', $errores));
+        }
+
+        return redirect()->route('mis_cursos.recursos_drive', $id)->with('success', "{$subidos} archivo(s) subido(s) y vinculado(s) correctamente.");
     }
 
     /**

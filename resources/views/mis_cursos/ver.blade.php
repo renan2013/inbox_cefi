@@ -868,7 +868,7 @@
             const all_ready = (check_s && check_r && check_p);
 
             $.ajax({
-                url: getLegacyUrl('mis_cursos/get_moodle_categories.php'),
+                url: "{{ route('mis_cursos.moodle_categories') }}",
                 type: 'GET',
                 dataType: 'json',
                 success: function(data) {
@@ -939,8 +939,14 @@
                         Swal.fire({ title: 'Paso 1: Inicializando Curso...', html: 'Preparando entorno en Moodle...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
                         $.ajax({
-                            url: getLegacyUrl(`mis_cursos/sincronizar_moodle.php?step=init&id_curso=${idCurso}&id_plan={{ $curso->id_plan }}&category_id=${catId}&key=${key}`),
-                            type: 'GET',
+                            url: "{{ route('mis_cursos.sincronizar_moodle', $curso->id_curso_activo) }}",
+                            type: 'POST',
+                            data: {
+                                _token: '{{ csrf_token() }}',
+                                step: 'init',
+                                category_id: catId,
+                                key: key
+                            },
                             dataType: 'json',
                             success: function(initData) {
                                 if (!initData.success) {
@@ -996,8 +1002,14 @@
             });
 
             $.ajax({
-                url: getLegacyUrl(`mis_cursos/sincronizar_moodle.php?step=week&week_idx=${weekIdx}&id_curso=${idCurso}&id_plan={{ $curso->id_plan }}&key=${key}`),
-                type: 'GET',
+                url: "{{ route('mis_cursos.sincronizar_moodle', $curso->id_curso_activo) }}",
+                type: 'POST',
+                data: {
+                    _token: '{{ csrf_token() }}',
+                    step: 'week',
+                    week_idx: weekIdx,
+                    key: key
+                },
                 dataType: 'json',
                 success: function(weekRes) {
                     if (!weekRes.success) {

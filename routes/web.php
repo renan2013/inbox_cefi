@@ -290,6 +290,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/grupos/crear', [GrupoController::class, 'store'])->name('grupos.store');
         Route::post('/grupos/{id}/actualizar', [GrupoController::class, 'update'])->name('grupos.update');
         Route::post('/grupos/asignar-profesor', [GrupoController::class, 'asignarProfesor'])->name('grupos.asignar_profesor');
+        Route::post('/grupos/duplicar', [GrupoController::class, 'duplicar'])->name('grupos.duplicar');
         Route::post('/grupos/eliminar', [GrupoController::class, 'destroy'])->name('grupos.destroy');
         Route::get('/grupos/{id}/estudiantes', [GrupoController::class, 'gestionarEstudiantes'])->name('grupos.estudiantes');
         Route::post('/grupos/{id}/estudiantes/matricular', [GrupoController::class, 'matricularEstudiante'])->name('grupos.estudiantes.matricular');
@@ -537,6 +538,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/docente/cursos/{id}/asistencia/guardar', [MisCursosController::class, 'registrarAsistencia'])->name('mis_cursos.asistencia.store');
         Route::post('/docente/cursos/{id}/sincronizar-moodle-estudiantes', [MisCursosController::class, 'sincronizarEstudiantes'])->name('mis_cursos.sincronizar_estudiantes');
         Route::post('/docente/cursos/{id}/sincronizar-moodle-notas', [MisCursosController::class, 'sincronizarNotasMoodle'])->name('mis_cursos.sincronizar_moodle_notas');
+        Route::get('/docente/moodle/categorias', [MisCursosController::class, 'getMoodleCategories'])->name('mis_cursos.moodle_categories');
+        Route::post('/docente/cursos/{id}/sincronizar-moodle', [MisCursosController::class, 'sincronizarMoodle'])->name('mis_cursos.sincronizar_moodle');
         Route::get('/docente/cursos/{id}/revisiones', [MisCursosController::class, 'listarRevisiones'])->name('mis_cursos.revisiones.list');
         Route::post('/docente/cursos/{id}/revisiones', [MisCursosController::class, 'guardarRevision'])->name('mis_cursos.revisiones.store');
         Route::post('/docente/cursos/revisiones/resolver', [MisCursosController::class, 'resolverRevision'])->name('mis_cursos.revisiones.resolver');
@@ -571,6 +574,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/tutoriales', [VideotutorialController::class, 'store'])->name('videotutoriales.store');
         Route::post('/tutoriales/{id}/editar', [VideotutorialController::class, 'update'])->name('videotutoriales.update');
         Route::post('/tutoriales/{id}/eliminar', [VideotutorialController::class, 'destroy'])->name('videotutoriales.delete');
+        Route::post('/tutoriales/categorias', [VideotutorialController::class, 'storeCategoria'])->name('videotutoriales.categorias.store');
+        Route::post('/tutoriales/categorias/{id}/eliminar', [VideotutorialController::class, 'destroyCategoria'])->name('videotutoriales.categorias.delete');
 
         Route::get('/biblioteca', [BibliotecaMediosController::class, 'index'])->name('biblioteca.index');
         Route::post('/biblioteca', [BibliotecaMediosController::class, 'store'])->name('biblioteca.store');

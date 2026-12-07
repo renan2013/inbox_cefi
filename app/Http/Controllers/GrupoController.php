@@ -362,6 +362,9 @@ class GrupoController extends Controller
 
         DB::beginTransaction();
         try {
+            $curso = CursoActivo::find($request->id);
+            $moodleId = (int) ($curso->id_moodle ?? ($curso->moodle_course_id ?? 0));
+
             // 1. Eliminar matrículas asociadas
             Matricula::where('id_curso_activo', $request->id)->delete();
 
@@ -369,11 +372,184 @@ class GrupoController extends Controller
             CursoActivo::destroy($request->id);
 
             DB::commit();
+
+            // 3. Limpieza opcional en Moodle si está sincronizado y habilitado
+            if ($moodleId > 1 && config('modules.moodle_sync')) {
+                try {
+                    \App\Services\MoodleCourseSyncService::forceDeleteCourse($moodleId);
+                } catch (\Throwable $moodleEx) {
+                    // No revertir el borrado local si Moodle no responde
+                }
+            }
+
             return redirect()->route('grupos.index')->with('success', 'Grupo de estudio y matrículas eliminados con éxito.');
 
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->route('grupos.index')->with('error', 'Error al eliminar el grupo: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Clona una fila de tabla respetando las columnas reales del esquema.
+     */
+    protected function clonarFilaTabla(string $tabla, string $pkCol, array $fila, array $overrides = []): int
+    {
+        unset($fila[$pkCol]);
+        $data = array_merge($fila, $overrides);
+        $cols = Schema::getColumnListing($tabla);
+        $filtered = array_intersect_key($data, array_flip($cols));
+        return (int) DB::table($tabla)->insertGetId($filtered);
+    }
+
+    /**
+     * Duplica un grupo existente (compartiendo sílabo) o clona un curso completo en 1 clic.
+     */
+    public function duplicar(Request $request)
+    {
+        self::ensureCursosActivosColumns();
+
+        $request->validate([
+            'id_curso_origen' => 'required|exists:cursos_activos,id_curso_activo',
+            'modo_duplicar' => 'required|in:grupo,curso_nuevo',
+            'id_profesor' => 'nullable|integer',
+            'periodo' => 'required|string|max:100',
+            'nombre_grupo' => 'nullable|string|max:100',
+            'fecha_inicio' => 'required|date',
+            'fecha_final' => 'required|date',
+            'titulo_prefijo' => 'nullable|string|max:50',
+            'titulo_sufijo' => 'nullable|string|max:50',
+            'nuevo_codigo' => 'required_if:modo_duplicar,curso_nuevo|nullable|string|max:50',
+            'nueva_materia' => 'required_if:modo_duplicar,curso_nuevo|nullable|string|max:255',
+        ]);
+
+        $idOrigen = (int) $request->input('id_curso_origen');
+        $modo = (string) $request->input('modo_duplicar', 'grupo');
+        $idProfNuevo = (int) $request->input('id_profesor', 0);
+
+        DB::beginTransaction();
+        try {
+            $origenObj = DB::table('cursos_activos')->where('id_curso_activo', $idOrigen)->first();
+            if (!$origenObj) {
+                throw new \RuntimeException('Grupo origen no encontrado.');
+            }
+            $origen = (array) $origenObj;
+            $idPlanDestino = (int) $origen['id_plan'];
+
+            if ($modo === 'curso_nuevo') {
+                $planObj = DB::table('plan_estudios')->where('id_plan', $idPlanDestino)->first();
+                if (!$planObj) {
+                    throw new \RuntimeException('Plan de estudios origen no encontrado.');
+                }
+
+                $idPlanDestino = $this->clonarFilaTabla('plan_estudios', 'id_plan', (array) $planObj, [
+                    'codigo' => trim((string) $request->input('nuevo_codigo')),
+                    'materia' => trim((string) $request->input('nueva_materia')),
+                ]);
+
+                if (Schema::hasTable('silabos')) {
+                    $silaboOrigen = DB::table('silabos')
+                        ->where('id_plan', (int) $origen['id_plan'])
+                        ->orderByDesc('id_silabo')
+                        ->first();
+
+                    if ($silaboOrigen) {
+                        $silaboArr = (array) $silaboOrigen;
+                        $idSilaboOrigen = (int) $silaboArr['id_silabo'];
+                        $nuevoIdSilabo = $this->clonarFilaTabla('silabos', 'id_silabo', $silaboArr, [
+                            'id_plan' => $idPlanDestino,
+                            'id_profesor' => $idProfNuevo > 0 ? $idProfNuevo : ($silaboArr['id_profesor'] ?? null),
+                        ]);
+
+                        $childTables = [
+                            ['table' => 'silabo_evaluacion', 'pk' => 'id_evaluacion', 'order' => 'id_evaluacion'],
+                            ['table' => 'silabo_cronograma', 'pk' => 'id_cronograma', 'order' => 'id_cronograma'],
+                            ['table' => 'silabo_rubricas', 'pk' => 'id_rubrica', 'order' => 'id_rubrica'],
+                        ];
+
+                        foreach ($childTables as $ct) {
+                            if (Schema::hasTable($ct['table'])) {
+                                $rows = DB::table($ct['table'])
+                                    ->where('id_silabo', $idSilaboOrigen)
+                                    ->orderBy($ct['order'], 'asc')
+                                    ->get();
+                                foreach ($rows as $row) {
+                                    $this->clonarFilaTabla($ct['table'], $ct['pk'], (array) $row, [
+                                        'id_silabo' => $nuevoIdSilabo,
+                                    ]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            $nombreGrupo = trim((string) $request->input('nombre_grupo', ''));
+            $nuevoIdCurso = $this->clonarFilaTabla('cursos_activos', 'id_curso_activo', $origen, [
+                'id_plan' => $idPlanDestino,
+                'id_profesor' => $idProfNuevo > 0 ? $idProfNuevo : null,
+                'nombre_grupo' => $nombreGrupo !== '' ? $nombreGrupo : null,
+                'periodo' => trim((string) $request->input('periodo')),
+                'fecha_inicio' => $request->input('fecha_inicio'),
+                'fecha_final' => $request->input('fecha_final'),
+                'titulo_prefijo' => trim((string) $request->input('titulo_prefijo', '')),
+                'titulo_sufijo' => trim((string) $request->input('titulo_sufijo', '')),
+                'id_moodle' => null,
+                'moodle_course_id' => null,
+                'check_proceso' => 1,
+                'en_supervision' => 1,
+                'check_encuesta' => 0,
+                'check_moodle' => 0,
+                'check_actividades' => 0,
+                'check_estudiantes' => 0,
+                'check_calificaciones' => 0,
+                'check_promedios' => 0,
+                'check_acta' => 0,
+                'check_pago' => 0,
+            ]);
+
+            if ($idProfNuevo > 0) {
+                $yaMatriculado = Matricula::where('id_estudiante', $idProfNuevo)
+                    ->where('id_curso_activo', $nuevoIdCurso)
+                    ->exists();
+                if (!$yaMatriculado) {
+                    Matricula::create([
+                        'id_estudiante' => $idProfNuevo,
+                        'id_curso_activo' => $nuevoIdCurso,
+                    ]);
+                }
+
+                $profUser = Usuario::find($idProfNuevo);
+                if ($profUser && $profUser->id_rol != 1 && $profUser->id_rol != 4) {
+                    $profUser->update(['id_rol' => 4]);
+                }
+            }
+
+            if ($request->boolean('copiar_recursos') && Schema::hasTable('recursos_drive')) {
+                $recursos = DB::table('recursos_drive')
+                    ->where('id_curso_activo', $idOrigen)
+                    ->orderBy('id', 'asc')
+                    ->get();
+                foreach ($recursos as $rec) {
+                    $this->clonarFilaTabla('recursos_drive', 'id', (array) $rec, [
+                        'id_curso_activo' => $nuevoIdCurso,
+                    ]);
+                }
+                if ($recursos->count() > 0) {
+                    DB::table('cursos_activos')->where('id_curso_activo', $nuevoIdCurso)->update(['check_recursos' => 1]);
+                }
+            }
+
+            DB::commit();
+
+            $msg = $modo === 'curso_nuevo'
+                ? 'Curso clonado completamente (plan, sílabo, evaluación, rúbricas, cronograma y grupo) con éxito.'
+                : 'Nuevo grupo duplicado exitosamente compartiendo el sílabo base.';
+
+            return redirect()->route('grupos.index')->with('success', $msg);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return redirect()->route('grupos.index')->with('error', 'Error al duplicar/clonar: ' . $e->getMessage());
         }
     }
 

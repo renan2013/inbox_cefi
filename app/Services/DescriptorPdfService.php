@@ -589,12 +589,14 @@ class DescriptorPdfService
         $pdf->Cell(182, 7.5, $pdf->toPdf('FICHA TÉCNICA E INFORMACIÓN GENERAL DEL CURSO'), 0, 1, 'L', false);
 
         $creditos_num = (int)$prop('creditos', 0);
+        $categoria_prog = (string)($prop('facultad_programa', '') ?: $prop('nivel', ''));
+        $esNoUniv = (bool)preg_match('/t[eé]cnic|libre/i', $categoria_prog);
 
         $ficha = [
             ['Código', (string)$prop('codigo', '')],
             ['Nombre del Curso', (string)$prop('materia', '')],
         ];
-        if ($creditos_num > 0) {
+        if (!$esNoUniv && $creditos_num > 0) {
             $ficha[] = ['Créditos', (string)$creditos_num];
         }
         $ficha = array_merge($ficha, [

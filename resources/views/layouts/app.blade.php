@@ -896,8 +896,8 @@
     <footer class="footer-custom">
         <div class="container text-center">
             <div class="mb-2">
-                <img src="{{ asset('imgs/SVG/logo_blanco.svg') }}" alt="Inbox Logo" class="logo-dark-theme mx-auto" style="height: 28px;">
-                <img src="{{ asset('imgs/SVG/logo_color.svg') }}" alt="Inbox Logo" class="logo-light-theme mx-auto" style="height: 28px;">
+                <img src="{{ asset('imgs/SVG/logo_blanco.svg') }}" alt="Inbox Logo" class="logo-dark-theme mx-auto" style="height: 21px !important; max-height: 21px !important; width: auto !important;">
+                <img src="{{ asset('imgs/SVG/logo_color.svg') }}" alt="Inbox Logo" class="logo-light-theme mx-auto" style="height: 21px !important; max-height: 21px !important; width: auto !important;">
             </div>
             <p class="mb-0">&copy; {{ date('Y') }} BPM Intelligence System. All rights reserved.</p>
             <p class="mb-0 mt-1" style="font-size: 0.75rem; opacity: 0.75;">

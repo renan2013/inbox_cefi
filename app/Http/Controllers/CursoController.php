@@ -416,6 +416,11 @@ class CursoController extends Controller
             'rubrica_nombre_sel', 'rubrica_nombre_custom', 'rubrica_descripcion', 'rubrica_porcentaje', 'rubrica_cantidad', 'rubrica_valor', 'rubrica_json'
         ]);
 
+        $progSel = Programa::find($request->input('id_programa'));
+        if ($progSel && preg_match('/t[eé]cnic|libre/i', (string)($progSel->categoria ?? ''))) {
+            $data['creditos'] = 0;
+        }
+
         // Formatear duración
         $duracion_input = trim($request->input('duracion', '15'));
         $data['duracion'] = is_numeric($duracion_input) ? ($duracion_input . ' semanas') : ($duracion_input ?: '15 semanas');
@@ -799,6 +804,11 @@ class CursoController extends Controller
             'c_semana', 'c_fecha', 'c_actividad', 'c_tareas', 'c_moodle', 'c_modalidad',
             'rubrica_nombre_sel', 'rubrica_nombre_custom', 'rubrica_descripcion', 'rubrica_porcentaje', 'rubrica_cantidad', 'rubrica_valor', 'rubrica_json'
         ]);
+
+        $progSel = Programa::find($request->input('id_programa'));
+        if ($progSel && preg_match('/t[eé]cnic|libre/i', (string)($progSel->categoria ?? ''))) {
+            $data['creditos'] = 0;
+        }
 
         // Formatear duración
         $duracion_input = trim($request->input('duracion', '15'));

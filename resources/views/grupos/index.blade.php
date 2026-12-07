@@ -478,6 +478,23 @@
                                                     title="Editar Grupo en el Formulario">
                                                 <i class="bi bi-pencil-square"></i>
                                             </button>
+                                            <button type="button"
+                                                    onclick='abrirModalDuplicar({
+                                                        id_curso_activo: {{ (int)$g->id_curso_activo }},
+                                                        codigo: @json($g->planEstudio->codigo ?? ''),
+                                                        materia: @json($g->planEstudio->materia ?? ''),
+                                                        id_profesor: @json($g->id_profesor ?? ''),
+                                                        nombre_grupo: @json($g->nombre_grupo ?? ''),
+                                                        periodo: @json($g->periodo ?? ''),
+                                                        fecha_inicio: @json($g->fecha_inicio ? \Carbon\Carbon::parse($g->fecha_inicio)->format('Y-m-d') : ''),
+                                                        fecha_final: @json($g->fecha_final ? \Carbon\Carbon::parse($g->fecha_final)->format('Y-m-d') : ''),
+                                                        titulo_prefijo: @json($g->titulo_prefijo ?? ''),
+                                                        titulo_sufijo: @json($g->titulo_sufijo ?? '')
+                                                    })'
+                                                    class="action-btn-custom text-success"
+                                                    title="Duplicar Grupo / Clonar Curso">
+                                                <i class="bi bi-copy"></i>
+                                            </button>
                                             <button type="button" onclick="asignarProfesorGrupo({{ $g->id_curso_activo }}, '{{ $g->id_profesor ?? '' }}')" class="action-btn-custom" title="Asignar / Cambiar Profesor"><i class="bi bi-person-gear"></i></button>
                                             <button type="button" onclick="confirmarEliminarGrupo({{ $g->id_curso_activo }})" class="action-btn-custom action-btn-delete" title="Eliminar"><i class="bi bi-trash3-fill"></i></button>
                                         </div>
@@ -490,6 +507,108 @@
             </div>
         </div>
 
+    </div>
+
+    <!-- Modal Duplicar Grupo / Clonar Curso -->
+    <div class="modal fade" id="modalDuplicarGrupo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content bg-dark text-white border border-secondary rounded-4 shadow-lg">
+                <form action="{{ route('grupos.duplicar') }}" method="POST" id="formDuplicarGrupo">
+                    @csrf
+                    <input type="hidden" name="id_curso_origen" id="dup_id_origen" value="">
+                    <div class="modal-header border-secondary">
+                        <div>
+                            <h5 class="modal-title fw-bold"><i class="bi bi-copy text-success me-2"></i>Duplicar Grupo / Clonar Curso</h5>
+                            <small class="text-white-50" id="dup_origen_label"></small>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold text-uppercase small text-white-50">¿Qué desea realizar?</label>
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <label class="d-flex align-items-start gap-2 p-3 rounded-3 border border-secondary bg-black bg-opacity-25 cursor-pointer h-100">
+                                        <input type="radio" name="modo_duplicar" value="grupo" class="form-check-input mt-1" checked onchange="toggleModoDuplicar()">
+                                        <div>
+                                            <div class="fw-bold text-white">Nuevo Grupo (mismo curso)</div>
+                                            <small class="text-white-50">Abre otra sección/horario compartiendo el sílabo existente.</small>
+                                        </div>
+                                    </label>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="d-flex align-items-start gap-2 p-3 rounded-3 border border-secondary bg-black bg-opacity-25 cursor-pointer h-100">
+                                        <input type="radio" name="modo_duplicar" value="curso_nuevo" class="form-check-input mt-1" onchange="toggleModoDuplicar()">
+                                        <div>
+                                            <div class="fw-bold text-info">Clonar Curso Completo</div>
+                                            <small class="text-white-50">Crea una nueva materia y copia sílabo, evaluación, rúbricas y cronograma.</small>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="bloqueCursoNuevo" class="p-3 rounded-3 border border-info border-opacity-50 bg-info bg-opacity-10 mb-3 d-none">
+                            <div class="row g-2">
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-bold">Nuevo Código *</label>
+                                    <input type="text" name="nuevo_codigo" id="dup_nuevo_codigo" class="form-control bg-dark text-white border-secondary" placeholder="Ej: TE-102">
+                                </div>
+                                <div class="col-md-8">
+                                    <label class="form-label small fw-bold">Nombre de la Nueva Materia *</label>
+                                    <input type="text" name="nueva_materia" id="dup_nueva_materia" class="form-control bg-dark text-white border-secondary" placeholder="Ej: Teología II">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Profesor Asignado</label>
+                                <select name="id_profesor" id="dup_id_profesor" class="form-select bg-dark text-white border-secondary">
+                                    <option value="">-- Sin Profesor --</option>
+                                    @foreach ($profesores as $p)
+                                        <option value="{{ $p->id }}">{{ $p->apellidos }}, {{ $p->nombre }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Nombre / Sección de Grupo</label>
+                                <input type="text" name="nombre_grupo" id="dup_nombre_grupo" class="form-control bg-dark text-white border-secondary" placeholder="Ej: Grupo B / Nocturno">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">Período *</label>
+                                <input type="text" name="periodo" id="dup_periodo" class="form-control bg-dark text-white border-secondary" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">Fecha Inicio *</label>
+                                <input type="date" name="fecha_inicio" id="dup_fecha_inicio" class="form-control bg-dark text-white border-secondary" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold">Fecha Final *</label>
+                                <input type="date" name="fecha_final" id="dup_fecha_final" class="form-control bg-dark text-white border-secondary" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Prefijo</label>
+                                <input type="text" name="titulo_prefijo" id="dup_titulo_prefijo" class="form-control bg-dark text-white border-secondary">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Sufijo</label>
+                                <input type="text" name="titulo_sufijo" id="dup_titulo_sufijo" class="form-control bg-dark text-white border-secondary">
+                            </div>
+                        </div>
+
+                        <div class="form-check form-switch mt-3">
+                            <input class="form-check-input" type="checkbox" name="copiar_recursos" id="dup_copiar_recursos" value="1" checked>
+                            <label class="form-check-label small" for="dup_copiar_recursos">Copiar también los recursos y materiales del curso origen</label>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary">
+                        <button type="button" class="btn btn-outline-light rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold"><i class="bi bi-check2-circle me-1"></i>Ejecutar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 @endsection
 
@@ -828,6 +947,65 @@
                 }
             });
         }
+
+        function toggleModoDuplicar() {
+            const modo = document.querySelector('input[name="modo_duplicar"]:checked')?.value || 'grupo';
+            const bloque = document.getElementById('bloqueCursoNuevo');
+            const cod = document.getElementById('dup_nuevo_codigo');
+            const mat = document.getElementById('dup_nueva_materia');
+            if (modo === 'curso_nuevo') {
+                bloque.classList.remove('d-none');
+                cod.required = true;
+                mat.required = true;
+            } else {
+                bloque.classList.add('d-none');
+                cod.required = false;
+                mat.required = false;
+            }
+        }
+
+        function abrirModalDuplicar(data) {
+            document.getElementById('dup_id_origen').value = data.id_curso_activo || '';
+            document.getElementById('dup_origen_label').textContent = (data.codigo ? data.codigo + ' - ' : '') + (data.materia || '');
+            document.getElementById('dup_nuevo_codigo').value = data.codigo ? (data.codigo + '-C') : '';
+            document.getElementById('dup_nueva_materia').value = data.materia ? (data.materia + ' (Copia)') : '';
+            document.getElementById('dup_id_profesor').value = data.id_profesor || '';
+            document.getElementById('dup_nombre_grupo').value = data.nombre_grupo ? (data.nombre_grupo + ' (B)') : 'Grupo B';
+            document.getElementById('dup_periodo').value = data.periodo || '';
+            document.getElementById('dup_fecha_inicio').value = data.fecha_inicio || '';
+            document.getElementById('dup_fecha_final').value = data.fecha_final || '';
+            document.getElementById('dup_titulo_prefijo').value = data.titulo_prefijo || '';
+            document.getElementById('dup_titulo_sufijo').value = data.titulo_sufijo || '';
+            document.querySelector('input[name="modo_duplicar"][value="grupo"]').checked = true;
+            toggleModoDuplicar();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalDuplicarGrupo')).show();
+        }
+
+        document.getElementById('formDuplicarGrupo')?.addEventListener('submit', function(e) {
+            if (this.dataset.confirmed === '1') return;
+            e.preventDefault();
+            const formEl = this;
+            const modo = document.querySelector('input[name="modo_duplicar"]:checked')?.value || 'grupo';
+            const titulo = modo === 'curso_nuevo' ? '¿Clonar curso completo?' : '¿Duplicar grupo?';
+            const texto = modo === 'curso_nuevo'
+                ? 'Se creará una nueva materia en el plan de estudios con copia de su sílabo, rúbricas, evaluación, cronograma y un nuevo grupo.'
+                : 'Se abrirá un nuevo grupo compartiendo el sílabo existente.';
+            Swal.fire({
+                title: titulo,
+                text: texto,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#5fb230',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'Sí, continuar',
+                cancelButtonText: 'Cancelar'
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    formEl.dataset.confirmed = '1';
+                    formEl.submit();
+                }
+            });
+        });
 
         function confirmarEliminarGrupo(id) {
             Swal.fire({
