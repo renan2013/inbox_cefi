@@ -695,7 +695,7 @@
                             <li><a class="dropdown-item dropdown-item-custom" href="{{ route('programas.create') }}"><i class="bi bi-mortarboard"></i> Registrar Programa</a></li>
                             @endmodule
                             @module('item.registrar_curso')
-                            <li><a class="dropdown-item dropdown-item-custom" href="{{ route('cursos.create') }}"><i class="bi bi-book-half"></i> Registrar Curso</a></li>
+                            <li><a class="dropdown-item dropdown-item-custom" href="{{ route('cursos.create') }}"><i class="bi bi-book-half"></i> Registrar módulos/cursos</a></li>
                             @endmodule
                             @module('item.gestionar_grupos')
                             <li><a class="dropdown-item dropdown-item-custom" href="{{ route('grupos.index') }}"><i class="bi bi-grid-3x3-gap"></i> Gestionar Grupos</a></li>
@@ -708,7 +708,7 @@
                             <li><a class="dropdown-item dropdown-item-custom" href="{{ route('programas.index') }}"><i class="bi bi-list-task"></i> Lista de Programas</a></li>
                             @endmodule
                             @module('item.lista_cursos')
-                            <li><a class="dropdown-item dropdown-item-custom" href="{{ route('cursos.index') }}"><i class="bi bi-journals"></i> Lista de Cursos</a></li>
+                            <li><a class="dropdown-item dropdown-item-custom" href="{{ route('cursos.index') }}"><i class="bi bi-journals"></i> Lista de módulos/cursos</a></li>
                             @endmodule
                             @module('item.programas_completos')
                             <li><a class="dropdown-item dropdown-item-custom" href="{{ route('programas.completos') }}"><i class="bi bi-file-earmark-ruled"></i> Programas Completos</a></li>
