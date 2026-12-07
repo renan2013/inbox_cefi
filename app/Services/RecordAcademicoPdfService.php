@@ -239,16 +239,39 @@ class RecordAcademicoPdfService
             $x = 15;
             $y = $pdf->GetY();
 
-            $pdf->SetFont('Arial', '', 8);
-            $pdf->SetXY($x + 18, $y);
-            $pdf->MultiCell(58, 4.5, $pdf->toPdf(' ' . trim((string)$c['materia'])), 0, 'L');
+            $esConvalidado = (($c['estado_calc'] ?? '') === 'CONVALIDADO');
+            $materiaTxt = ' ' . trim((string)$c['materia']);
+            $detalleAsigTxt = !$esConvalidado
+                ? ("\n Docente: " . ($c['docente'] ?? 'N/D') . " | Grupo: " . ($c['grupo'] ?? 'N/D')
+                    . "\n Mod.: " . ($c['modalidad'] ?? 'N/D') . " | Hor.: " . ($c['horario'] ?? 'N/D'))
+                : '';
+            $periodoTxt = (string)($c['periodo'] ?: 'N/A');
+            $detallePerTxt = !$esConvalidado
+                ? ("\nDur.: " . ($c['duracion'] ?? 'N/D') . "\n" . ($c['fecha_inicio'] ?? 'N/D') . " - " . ($c['fecha_final'] ?? 'N/D'))
+                : '';
+
+            // Medir altura real de la fila
+            $pdf->SetXY($x + 18, $y + 1);
+            $pdf->SetFont('Arial', 'B', 8);
+            $pdf->MultiCell(58, 4.0, $pdf->toPdf($materiaTxt), 0, 'L');
+            if ($detalleAsigTxt !== '') {
+                $pdf->SetX($x + 18);
+                $pdf->SetFont('Arial', '', 6.5);
+                $pdf->MultiCell(58, 3.3, $pdf->toPdf(ltrim($detalleAsigTxt, "\n")), 0, 'L');
+            }
             $yAsig = $pdf->GetY();
 
-            $pdf->SetXY($x + 76, $y);
-            $pdf->MultiCell(37, 4.5, $pdf->toPdf($c['periodo'] ?: 'N/A'), 0, 'C');
+            $pdf->SetXY($x + 76, $y + 1);
+            $pdf->SetFont('Arial', '', 7.5);
+            $pdf->MultiCell(37, 4.0, $pdf->toPdf($periodoTxt), 0, 'C');
+            if ($detallePerTxt !== '') {
+                $pdf->SetX($x + 76);
+                $pdf->SetFont('Arial', '', 6.5);
+                $pdf->MultiCell(37, 3.3, $pdf->toPdf(ltrim($detallePerTxt, "\n")), 0, 'C');
+            }
             $yPer = $pdf->GetY();
 
-            $hRow = max(6.5, $yAsig - $y, $yPer - $y);
+            $hRow = max(6.5, ($yAsig - $y) + 1.5, ($yPer - $y) + 1.5);
 
             $pdf->SetFillColor($fill ? 248 : 255, $fill ? 250 : 255, $fill ? 252 : 255);
             $pdf->SetDrawColor(203, 213, 225);
@@ -266,11 +289,28 @@ class RecordAcademicoPdfService
             $pdf->Cell(18, $hRow, $pdf->toPdf($c['codigo']), 0, 0, 'C');
 
             $pdf->SetXY($x + 18, $y + 1);
-            $pdf->MultiCell(58, 4.5, $pdf->toPdf(' ' . trim((string)$c['materia'])), 0, 'L');
+            $pdf->SetFont('Arial', 'B', 8);
+            $pdf->MultiCell(58, 4.0, $pdf->toPdf($materiaTxt), 0, 'L');
+            if ($detalleAsigTxt !== '') {
+                $pdf->SetX($x + 18);
+                $pdf->SetFont('Arial', '', 6.5);
+                $pdf->SetTextColor(71, 85, 105);
+                $pdf->MultiCell(58, 3.3, $pdf->toPdf(ltrim($detalleAsigTxt, "\n")), 0, 'L');
+            }
 
+            $pdf->SetTextColor(15, 23, 42);
             $pdf->SetXY($x + 76, $y + 1);
-            $pdf->MultiCell(37, 4.5, $pdf->toPdf($c['periodo'] ?: 'N/A'), 0, 'C');
+            $pdf->SetFont('Arial', '', 7.5);
+            $pdf->MultiCell(37, 4.0, $pdf->toPdf($periodoTxt), 0, 'C');
+            if ($detallePerTxt !== '') {
+                $pdf->SetX($x + 76);
+                $pdf->SetFont('Arial', '', 6.5);
+                $pdf->SetTextColor(71, 85, 105);
+                $pdf->MultiCell(37, 3.3, $pdf->toPdf(ltrim($detallePerTxt, "\n")), 0, 'C');
+            }
 
+            $pdf->SetTextColor(15, 23, 42);
+            $pdf->SetFont('Arial', '', 8);
             $pdf->SetXY($x + 113, $y);
             $pdf->Cell(13, $hRow, $c['creditos_calc'], 0, 0, 'C');
 

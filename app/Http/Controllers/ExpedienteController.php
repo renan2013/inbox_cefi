@@ -682,7 +682,9 @@ class ExpedienteController extends Controller
             ->select(
                 'm.id_matricula', 'm.calificacion', 'm.comentarios', 'm.estado as matricula_estado',
                 'ca.periodo', 'ca.fecha_inicio', 'ca.fecha_final', 'ca.check_acta',
-                'pe.materia', 'pe.codigo', DB::raw('IFNULL(pe.creditos, 3) as creditos'),
+                'ca.modalidad as ca_modalidad', 'ca.horario', 'ca.hora_inicio', 'ca.hora_final', 'ca.nombre_grupo',
+                'pe.materia', 'pe.codigo', 'pe.modalidad as pe_modalidad', 'pe.duracion',
+                DB::raw('IFNULL(pe.creditos, 3) as creditos'),
                 'p.nombre_programa',
                 'u_prof.nombre as prof_nombre', 'u_prof.apellidos as prof_apellidos'
             )
@@ -723,10 +725,22 @@ class ExpedienteController extends Controller
                 $cursosEnCurso++;
             }
 
+            $horarioCurso = trim((string) ($c->horario ?? ''));
+            if ($horarioCurso === '' && ($c->hora_inicio || $c->hora_final)) {
+                $horarioCurso = trim(($c->hora_inicio ?? '') . ($c->hora_inicio && $c->hora_final ? ' - ' : '') . ($c->hora_final ?? ''));
+            }
+
             $cursosData[] = [
                 'codigo'         => $c->codigo,
                 'materia'        => $c->materia,
                 'periodo'        => $c->periodo,
+                'fecha_inicio'   => $c->fecha_inicio ? date('d/m/Y', strtotime($c->fecha_inicio)) : 'N/D',
+                'fecha_final'    => $c->fecha_final ? date('d/m/Y', strtotime($c->fecha_final)) : 'N/D',
+                'modalidad'      => $c->ca_modalidad ?: ($c->pe_modalidad ?: 'N/D'),
+                'horario'        => $horarioCurso ?: 'N/D',
+                'duracion'       => $c->duracion ?: 'N/D',
+                'docente'        => $c->prof_nombre ? trim("{$c->prof_nombre} {$c->prof_apellidos}") : 'N/D',
+                'grupo'          => $c->nombre_grupo ?: 'N/D',
                 'creditos_calc'  => $cred,
                 'calificacion'   => $c->calificacion,
                 'estado_calc'    => $estado,
