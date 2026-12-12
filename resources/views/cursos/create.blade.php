@@ -2362,7 +2362,7 @@ No incluyas explicaciones adicionales, introducciones ni bloques de texto fuera 
       document.getElementById('formPlanEstudios').submit();
   }
 
-  // Ocultar Créditos cuando el programa sea Carrera Técnica o Curso Libre
+  // Mostrar Créditos únicamente cuando la carrera seleccionada sea Universitaria
   function toggleCreditosPorPrograma(select) {
       if (!select) return;
       const wrapper = document.getElementById('creditos_wrapper');
@@ -2370,8 +2370,8 @@ No incluyas explicaciones adicionales, introducciones ni bloques de texto fuera 
       if (!wrapper || !input) return;
       const selected = select.options[select.selectedIndex];
       const cat = (selected ? (selected.getAttribute('data-categoria') || '') : '');
-      const esNoUniv = /t[eé]cnic|libre/i.test(cat);
-      if (esNoUniv) {
+      const esUniv = /bachiller|licenciat|maestr[ií]a|doctorad|universitar|posgrado/i.test(cat);
+      if (!esUniv) {
           wrapper.classList.add('d-none');
           input.value = 0;
       } else {

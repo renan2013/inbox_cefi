@@ -85,12 +85,15 @@ class PortalEstudianteController extends Controller
         $totalCreditosAprobados = 0;
         $totalCreditosCursados = 0;
         $sumaPonderada = 0;
+        $sumaSimple = 0;
+        $cntNotasEvaluadas = 0;
 
         $historialCursos = [];
         foreach ($matriculas as $m) {
             $ca = $m->cursoActivo;
             $pe = $ca ? $ca->planEstudio : null;
-            $cred = (float)($pe ? ($pe->creditos ?: 3) : 3);
+            $esUnivPortal = \App\Models\Programa::esCategoriaUniversitaria($pe?->programa?->categoria ?? '');
+            $cred = $esUnivPortal ? (float)($pe && $pe->creditos > 0 ? $pe->creditos : 3) : 0;
             $nota = $m->calificacion;
             $estadoMat = $m->estado ?? null;
 
@@ -98,12 +101,18 @@ class PortalEstudianteController extends Controller
                 $estado = 'RETIRADO';
             } elseif ($nota !== null && $nota !== '') {
                 $notaNum = (float)$nota;
-                $totalCreditosCursados += $cred;
-                $sumaPonderada += ($notaNum * $cred);
+                $sumaSimple += $notaNum;
+                $cntNotasEvaluadas++;
+                if ($cred > 0) {
+                    $totalCreditosCursados += $cred;
+                    $sumaPonderada += ($notaNum * $cred);
+                }
 
                 if ($notaNum >= 70.0) {
                     $estado = 'APROBADO';
-                    $totalCreditosAprobados += $cred;
+                    if ($cred > 0) {
+                        $totalCreditosAprobados += $cred;
+                    }
                     $cursosAprobados++;
                 } else {
                     $estado = 'REPROBADO';
@@ -138,8 +147,11 @@ class PortalEstudianteController extends Controller
                     ->get();
 
                 foreach ($convalidaciones as $conv) {
-                    $credConv = (float)($conv->creditos_convalidados ?: 3.0);
-                    $totalCreditosAprobados += $credConv;
+                    $esUnivConvP = \App\Models\Programa::esCategoriaUniversitaria($conv->planEstudio?->programa?->categoria ?? '');
+                    $credConv = $esUnivConvP ? (float)($conv->creditos_convalidados ?: 3.0) : 0.0;
+                    if ($credConv > 0) {
+                        $totalCreditosAprobados += $credConv;
+                    }
                     $cursosAprobados++;
 
                     $historialCursos[] = [
@@ -161,7 +173,9 @@ class PortalEstudianteController extends Controller
             $convalidaciones = collect();
         }
 
-        $promedioPonderado = ($totalCreditosCursados > 0) ? round($sumaPonderada / $totalCreditosCursados, 2) : 0.00;
+        $promedioPonderado = ($totalCreditosCursados > 0)
+            ? round($sumaPonderada / $totalCreditosCursados, 2)
+            : (($cntNotasEvaluadas > 0) ? round($sumaSimple / $cntNotasEvaluadas, 2) : 0.00);
 
         // 3. Finanzas y Boletas de Matrícula (según id_estudiante en boletas)
         $boletas = collect();

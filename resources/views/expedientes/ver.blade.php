@@ -584,7 +584,12 @@
                     </div>
                     <div class="p-2 text-center text-lg-start">
                         <span class="text-muted small fw-bold text-uppercase d-block">Materias Aprobadas</span>
-                        <h4 class="fw-bold text-success mb-0">{{ $cntAprobados }} <span class="fs-6 text-muted">({{ $totalCreditosAprobados }} créditos)</span></h4>
+                        <h4 class="fw-bold text-success mb-0">
+                            {{ $cntAprobados }}
+                            @if($totalCreditosAprobados > 0)
+                                <span class="fs-6 text-muted">({{ $totalCreditosAprobados }} créditos)</span>
+                            @endif
+                        </h4>
                     </div>
                     <div class="p-2 text-center text-lg-start">
                         <span class="text-muted small fw-bold text-uppercase d-block">Estado Financiero</span>
@@ -821,7 +826,7 @@
                                             <div class="text-body">{{ $ch['modalidad'] ?? 'N/D' }}</div>
                                             <div class="text-muted">{{ $ch['horario'] ?? 'N/D' }}</div>
                                         </td>
-                                        <td class="text-center">{{ $ch['creditos_calc'] }}</td>
+                                        <td class="text-center">{{ ($ch['creditos_calc'] ?? 0) > 0 ? $ch['creditos_calc'] : 'N/A' }}</td>
                                         <td class="text-center font-monospace fw-bold fs-6">
                                             @if($ch['calificacion'] !== null && $ch['calificacion'] !== '')
                                                 {{ number_format((float)$ch['calificacion'], 1) }}

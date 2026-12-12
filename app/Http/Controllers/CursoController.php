@@ -417,7 +417,7 @@ class CursoController extends Controller
         ]);
 
         $progSel = Programa::find($request->input('id_programa'));
-        if ($progSel && preg_match('/t[eé]cnic|libre/i', (string)($progSel->categoria ?? ''))) {
+        if (!$progSel || !Programa::esCategoriaUniversitaria($progSel->categoria ?? '')) {
             $data['creditos'] = 0;
         }
 
@@ -806,7 +806,7 @@ class CursoController extends Controller
         ]);
 
         $progSel = Programa::find($request->input('id_programa'));
-        if ($progSel && preg_match('/t[eé]cnic|libre/i', (string)($progSel->categoria ?? ''))) {
+        if (!$progSel || !Programa::esCategoriaUniversitaria($progSel->categoria ?? '')) {
             $data['creditos'] = 0;
         }
 

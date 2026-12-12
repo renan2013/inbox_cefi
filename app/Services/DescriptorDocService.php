@@ -324,7 +324,7 @@ class DescriptorDocService
             <td class='label'>Nombre</td>
             <td class='value' style='background-color: #0B3D70; color: #ffffff;'><strong>{$materia}</strong></td>
         </tr>
-        " . ((!preg_match('/t[eé]cnic|libre/i', (string)($prop('facultad_programa', '') ?: $prop('nivel', ''))) && (int)$prop('creditos', 0) > 0)
+        " . ((\App\Models\Programa::esCategoriaUniversitaria((string)($prop('facultad_programa', '') ?: $prop('nivel', ''))) && (int)$prop('creditos', 0) > 0)
             ? "<tr><td class='label'>Créditos</td><td class='value'>" . htmlspecialchars((string)$prop('creditos', '4')) . "</td></tr>"
             : "") . "
         <tr>

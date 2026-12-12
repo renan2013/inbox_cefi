@@ -407,9 +407,9 @@
                                     <input type="text" class="form-control bg-white fw-bold" value="{{ $curso->planEstudio->materia }}" readonly>
                                 </div>
                                 @php
-                                    $esNoUnivSil = (bool)preg_match('/t[eé]cnic|libre/i', (string)($curso->planEstudio->programa->categoria ?? ($curso->planEstudio->nivel ?? '')));
+                                    $esUnivSil = \App\Models\Programa::esCategoriaUniversitaria($curso->planEstudio->programa->categoria ?? ($curso->planEstudio->nivel ?? ''));
                                 @endphp
-                                @if(!$esNoUnivSil)
+                                @if($esUnivSil)
                                 <div class="col-md-2">
                                     <label class="form-label small fw-bold">Créditos</label>
                                     <input type="number" class="form-control bg-white text-center fw-bold" value="{{ $curso->planEstudio->creditos ?? 4 }}" readonly>

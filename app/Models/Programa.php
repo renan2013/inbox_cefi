@@ -50,6 +50,19 @@ class Programa extends Model
     }
 
     /**
+     * Determina si la categoría corresponde a una carrera universitaria.
+     * Los créditos académicos son exclusivos para carreras universitarias.
+     */
+    public static function esCategoriaUniversitaria(?string $categoria): bool
+    {
+        $cat = trim((string) $categoria);
+        if ($cat === '') {
+            return false;
+        }
+        return (bool) preg_match('/bachiller|licenciat|maestr[ií]a|doctorad|universitar|posgrado/i', $cat);
+    }
+
+    /**
      * Obtiene la ruta del encabezado institucional estándar de CEFI.
      */
     public static function getHeaderInstitucional(): ?string

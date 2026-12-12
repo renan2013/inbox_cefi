@@ -473,7 +473,8 @@
                                                         @endif
                                                     </td>
                                                     <td class="text-center">
-                                                        <strong class="text-white">{{ ($curso->creditos ?? 0) > 0 ? $curso->creditos : 'N/A' }}</strong>
+                                                        @php $esUnivIdx = \App\Models\Programa::esCategoriaUniversitaria($curso->programa->categoria ?? ''); @endphp
+                                                        <strong class="text-white">{{ ($esUnivIdx && ($curso->creditos ?? 0) > 0) ? $curso->creditos : 'N/A' }}</strong>
                                                     </td>
                                                     <td class="text-center">
                                                         <span class="text-success fw-bold">₡{{ number_format($curso->precio, 2) }}</span>

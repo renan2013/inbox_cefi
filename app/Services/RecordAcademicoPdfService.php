@@ -203,7 +203,8 @@ class RecordAcademicoPdfService
         $pdf->SetXY(18, 71);
         $pdf->SetFont('Arial', 'B', 8.5);
         $pdf->SetTextColor(71, 85, 105);
-        $pdf->Cell(90, 6, $pdf->toPdf("CRÉDITOS APROBADOS: ") . $cursosData['total_creditos_aprobados'], 0, 0, 'L');
+        $credAprobTxt = ($cursosData['total_creditos_aprobados'] ?? 0) > 0 ? $cursosData['total_creditos_aprobados'] : 'N/A';
+        $pdf->Cell(90, 6, $pdf->toPdf("CRÉDITOS APROBADOS: ") . $credAprobTxt, 0, 0, 'L');
         $pdf->Cell(84, 6, $pdf->toPdf("ASIGNATURAS APROBADAS: ") . $cursosData['cursos_aprobados'], 0, 1, 'R');
 
         $pdf->SetX(18);
@@ -312,7 +313,7 @@ class RecordAcademicoPdfService
             $pdf->SetTextColor(15, 23, 42);
             $pdf->SetFont('Arial', '', 8);
             $pdf->SetXY($x + 113, $y);
-            $pdf->Cell(13, $hRow, $c['creditos_calc'], 0, 0, 'C');
+            $pdf->Cell(13, $hRow, ($c['creditos_calc'] ?? 0) > 0 ? $c['creditos_calc'] : 'N/A', 0, 0, 'C');
 
             $notaStr = is_numeric($c['calificacion']) ? number_format((float)$c['calificacion'], 1) : ($c['calificacion'] ?: '-');
 

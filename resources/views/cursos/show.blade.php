@@ -465,9 +465,9 @@
                     <td><strong>{{ $curso->materia }}</strong></td>
                 </tr>
                 @php
-                    $esNoUnivShow = (bool)preg_match('/t[eé]cnic|libre/i', (string)($curso->programa->categoria ?? ($curso->nivel ?? '')));
+                    $esUnivShow = \App\Models\Programa::esCategoriaUniversitaria($curso->programa->categoria ?? ($curso->nivel ?? ''));
                 @endphp
-                @if(!$esNoUnivShow && $creditosNum > 0)
+                @if($esUnivShow && $creditosNum > 0)
                 <tr>
                     <th>Créditos</th>
                     <td>{{ $creditosNum }}</td>

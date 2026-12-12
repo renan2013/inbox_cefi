@@ -197,6 +197,12 @@ class GrupoController extends Controller
                 $grupo = CursoActivo::create($dataCreate);
             }
 
+            // Garantizar que si el programa del curso NO es universitario, jamás pase créditos
+            $planGrupo = PlanEstudio::with('programa')->find($request->id_plan);
+            if ($planGrupo && !Programa::esCategoriaUniversitaria($planGrupo->programa->categoria ?? '') && (int)($planGrupo->creditos ?? 0) !== 0) {
+                $planGrupo->update(['creditos' => 0]);
+            }
+
             // 2. Si se seleccionó un profesor, matricularlo y asegurar rol docente
             if ($idProfesor) {
                 Matricula::firstOrCreate([
@@ -280,6 +286,11 @@ class GrupoController extends Controller
             }
 
             $grupo->update($dataUpdate);
+
+            $planGrupoUpd = PlanEstudio::with('programa')->find($grupo->id_plan);
+            if ($planGrupoUpd && !Programa::esCategoriaUniversitaria($planGrupoUpd->programa->categoria ?? '') && (int)($planGrupoUpd->creditos ?? 0) !== 0) {
+                $planGrupoUpd->update(['creditos' => 0]);
+            }
 
             if ($idProfesor) {
                 Matricula::firstOrCreate([

@@ -142,8 +142,9 @@ class ExpedienteController extends Controller
                 'ca.id_curso_activo', 'ca.periodo', 'ca.fecha_inicio', 'ca.fecha_final', 'ca.check_acta',
                 'ca.modalidad as ca_modalidad', 'ca.horario', 'ca.hora_inicio', 'ca.hora_final', 'ca.nombre_grupo',
                 'pe.materia', 'pe.codigo', 'pe.modalidad as pe_modalidad', 'pe.duracion',
-                DB::raw('IFNULL(pe.creditos, 3) as creditos'),
+                DB::raw('IFNULL(pe.creditos, 0) as creditos'),
                 'p.nombre_programa',
+                'p.categoria as programa_categoria',
                 'u_prof.nombre as prof_nombre', 'u_prof.apellidos as prof_apellidos'
             )
             ->orderBy('ca.fecha_inicio', 'desc')
@@ -154,23 +155,31 @@ class ExpedienteController extends Controller
         $totalCreditosAprobados = 0;
         $totalCreditosCursados = 0;
         $sumaPonderada = 0;
+        $sumaSimple = 0;
+        $cntNotasEvaluadas = 0;
         $cntAprobados = 0;
         $cntReprobados = 0;
         $cntEnCurso = 0;
 
         foreach ($cursos as $c) {
             $nota = $c->calificacion;
-            $cred = (float)$c->creditos;
-            if ($cred <= 0) $cred = 3;
+            $esUniv = Programa::esCategoriaUniversitaria($c->programa_categoria ?? '');
+            $cred = $esUniv ? ((float)$c->creditos > 0 ? (float)$c->creditos : 3) : 0;
 
             if ($nota !== null && $nota !== '') {
                 $notaNum = (float)$nota;
-                $totalCreditosCursados += $cred;
-                $sumaPonderada += ($notaNum * $cred);
+                $sumaSimple += $notaNum;
+                $cntNotasEvaluadas++;
+                if ($cred > 0) {
+                    $totalCreditosCursados += $cred;
+                    $sumaPonderada += ($notaNum * $cred);
+                }
 
                 if ($notaNum >= 70.0) {
                     $estadoCurso = 'Aprobado';
-                    $totalCreditosAprobados += $cred;
+                    if ($cred > 0) {
+                        $totalCreditosAprobados += $cred;
+                    }
                     $cntAprobados++;
                 } else {
                     $estadoCurso = 'Reprobado';
@@ -208,7 +217,9 @@ class ExpedienteController extends Controller
             ];
         }
 
-        $promedioGpa = ($totalCreditosCursados > 0) ? round($sumaPonderada / $totalCreditosCursados, 2) : 0.00;
+        $promedioGpa = ($totalCreditosCursados > 0)
+            ? round($sumaPonderada / $totalCreditosCursados, 2)
+            : (($cntNotasEvaluadas > 0) ? round($sumaSimple / $cntNotasEvaluadas, 2) : 0.00);
 
         // 3. Finanzas / Boletas y Cuotas (excluyendo boletas anuladas)
         $boletas = Boleta::where('id_estudiante', $idUsuario)
@@ -788,8 +799,9 @@ class ExpedienteController extends Controller
                 'ca.periodo', 'ca.fecha_inicio', 'ca.fecha_final', 'ca.check_acta',
                 'ca.modalidad as ca_modalidad', 'ca.horario', 'ca.hora_inicio', 'ca.hora_final', 'ca.nombre_grupo',
                 'pe.materia', 'pe.codigo', 'pe.modalidad as pe_modalidad', 'pe.duracion',
-                DB::raw('IFNULL(pe.creditos, 3) as creditos'),
+                DB::raw('IFNULL(pe.creditos, 0) as creditos'),
                 'p.nombre_programa',
+                'p.categoria as programa_categoria',
                 'u_prof.nombre as prof_nombre', 'u_prof.apellidos as prof_apellidos'
             )
             ->orderBy('ca.fecha_inicio', 'asc')
@@ -800,25 +812,33 @@ class ExpedienteController extends Controller
         $totalCreditosAprobados = 0;
         $totalCreditosCursados = 0;
         $sumaPonderada = 0;
+        $sumaSimple = 0;
+        $cntNotasEvaluadas = 0;
         $cursosAprobados = 0;
         $cursosReprobados = 0;
         $cursosEnCurso = 0;
 
         foreach ($cursos as $c) {
             $nota = $c->calificacion;
-            $cred = (float)$c->creditos;
-            if ($cred <= 0) $cred = 3;
+            $esUniv = Programa::esCategoriaUniversitaria($c->programa_categoria ?? '');
+            $cred = $esUniv ? ((float)$c->creditos > 0 ? (float)$c->creditos : 3) : 0;
 
             if ($c->matricula_estado === 'Retirado') {
                 $estado = 'RETIRADO';
             } elseif ($nota !== null && $nota !== '') {
                 $notaNum = (float)$nota;
-                $totalCreditosCursados += $cred;
-                $sumaPonderada += ($notaNum * $cred);
+                $sumaSimple += $notaNum;
+                $cntNotasEvaluadas++;
+                if ($cred > 0) {
+                    $totalCreditosCursados += $cred;
+                    $sumaPonderada += ($notaNum * $cred);
+                }
 
                 if ($notaNum >= 70.0) {
                     $estado = 'APROBADO';
-                    $totalCreditosAprobados += $cred;
+                    if ($cred > 0) {
+                        $totalCreditosAprobados += $cred;
+                    }
                     $cursosAprobados++;
                 } else {
                     $estado = 'REPROBADO';
@@ -852,20 +872,27 @@ class ExpedienteController extends Controller
         }
 
         // Convalidaciones & Homologaciones oficiales aprobadas
-        $convalidaciones = \App\Models\Convalidacion::with('planEstudio')
+        $convalidaciones = \App\Models\Convalidacion::with('planEstudio.programa')
             ->where('id_estudiante', $idUsuario)
             ->where('estado', 'Aprobada')
             ->get();
 
         foreach ($convalidaciones as $conv) {
-            $credConv = (float)($conv->creditos_convalidados ?: 3.0);
-            $totalCreditosAprobados += $credConv;
+            $esUnivConv = Programa::esCategoriaUniversitaria($conv->planEstudio?->programa?->categoria ?? '');
+            $credConv = $esUnivConv ? (float)($conv->creditos_convalidados ?: 3.0) : 0.0;
+            if ($credConv > 0) {
+                $totalCreditosAprobados += $credConv;
+            }
             $cursosAprobados++;
 
             if ($conv->calificacion_homologada !== null) {
                 $notaConvNum = (float)$conv->calificacion_homologada;
-                $totalCreditosCursados += $credConv;
-                $sumaPonderada += ($notaConvNum * $credConv);
+                $sumaSimple += $notaConvNum;
+                $cntNotasEvaluadas++;
+                if ($credConv > 0) {
+                    $totalCreditosCursados += $credConv;
+                    $sumaPonderada += ($notaConvNum * $credConv);
+                }
             }
 
             $cursosData[] = [
@@ -878,7 +905,9 @@ class ExpedienteController extends Controller
             ];
         }
 
-        $promedioPonderado = ($totalCreditosCursados > 0) ? round($sumaPonderada / $totalCreditosCursados, 2) : 0.00;
+        $promedioPonderado = ($totalCreditosCursados > 0)
+            ? round($sumaPonderada / $totalCreditosCursados, 2)
+            : (($cntNotasEvaluadas > 0) ? round($sumaSimple / $cntNotasEvaluadas, 2) : 0.00);
 
         $pdfContent = RecordAcademicoPdfService::generarPdf($expediente, [
             'cursos'                   => $cursosData,
