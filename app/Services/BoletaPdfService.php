@@ -198,6 +198,9 @@ class BoletaPdfService
             if (floatval($c->costo_biblioteca ?? 0) > $max_bib) $max_bib = floatval($c->costo_biblioteca);
             if (floatval($c->costo_inscripcion_unica ?? 0) > $max_ins) $max_ins = floatval($c->costo_inscripcion_unica);
         }
+        if ($boleta->monto_matricula !== null) {
+            $max_mat = floatval($boleta->monto_matricula);
+        }
         if ($boleta->cobrar_biblioteca && $max_bib == 0) $max_bib = 5000;
         if ($boleta->cobrar_inscripcion && $max_ins == 0) $max_ins = 8000;
 

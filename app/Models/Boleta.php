@@ -36,6 +36,7 @@ class Boleta extends Model
         'cobrar_inscripcion',
         'cobrar_biblioteca',
         'cobrar_matricula',
+        'monto_matricula',
         'ruta_firma',
         'ruta_pdf',
         'token_firma',

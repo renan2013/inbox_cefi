@@ -1207,6 +1207,7 @@
             success: function(response) {
                 if(response.success) {
                     dataActual = response.data;
+                    window.boletaMatriculaManual = null;
                     const u = response.data.usuario;
                     
                     if (selectedCursos.length === 0) {
@@ -1248,8 +1249,12 @@
             dataActual.cursos.forEach((curso, idx) => {
                 programasNombres.add(curso.nombre_programa);
                 if ($('#cobrar-matricula').is(':checked')) {
-                    const vm = parseFloat(curso.costo_matricula) || 0;
-                    if (vm > valorMatricula) valorMatricula = vm;
+                    if ($('#boleta-monto-matricula').length) {
+                        valorMatricula = Math.max(0, parseFloat($('#boleta-monto-matricula').val()) || 0);
+                    } else {
+                        const vm = parseFloat(curso.costo_matricula) || 0;
+                        if (vm > valorMatricula) valorMatricula = vm;
+                    }
                 }
                 if ($('#cobrar-biblioteca').is(':checked')) {
                     const vb = parseFloat(curso.costo_biblioteca) || 0;
@@ -1299,8 +1304,28 @@
         let currentSubtotal = costoCursosBase;
 
         // Se agregan en orden inverso con prepend para que queden arriba: INS-01, BIB-01, ADM-01
-        if (valorMatricula > 0) {
-            $('#boleta-detalle-cargos').prepend(`<tr><td class="ps-4 fw-bold text-primary">ADM-01</td><td>MATRÍCULA DEL PERÍODO</td><td class="text-end pe-4 fw-bold">${currencyFormatter.format(valorMatricula)}</td></tr>`);
+        if ($('#cobrar-matricula').is(':checked')) {
+            if (window.boletaMatriculaManual !== null && window.boletaMatriculaManual !== undefined) {
+                valorMatricula = window.boletaMatriculaManual === '' ? 0 : Math.max(0, parseFloat(window.boletaMatriculaManual) || 0);
+            }
+            const matInputVal = (window.boletaMatriculaManual === '')
+                ? ''
+                : (valorMatricula > 0 ? valorMatricula.toFixed(2) : '');
+            $('#boleta-detalle-cargos').prepend(`
+                <tr id="fila-matricula-boleta">
+                    <td class="ps-4 fw-bold text-primary">ADM-01</td>
+                    <td>MATRÍCULA DEL PERÍODO</td>
+                    <td class="text-end pe-4" style="width: 220px;">
+                        <div class="input-group input-group-sm justify-content-end">
+                            <span class="input-group-text bg-light fw-bold">₡</span>
+                            <input type="number" min="0" step="0.01" id="boleta-monto-matricula" class="form-control form-control-sm text-end fw-bold" placeholder="0.00" value="${matInputVal}">
+                            <button type="button" class="btn btn-outline-secondary" id="btn-ocultar-matricula" title="Ocultar ítem de matrícula">
+                                <i class="bi bi-eye-slash"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `);
             currentSubtotal += valorMatricula;
         }
 
@@ -1336,8 +1361,12 @@
             dataActual.cursos.forEach(curso => {
                 subtotal += Math.max(0, parseFloat(curso.precio) || 0);
                 if ($('#cobrar-matricula').is(':checked')) {
-                    const vm = parseFloat(curso.costo_matricula) || 0;
-                    if (vm > valorMatricula) valorMatricula = vm;
+                    if ($('#boleta-monto-matricula').length) {
+                        valorMatricula = Math.max(0, parseFloat($('#boleta-monto-matricula').val()) || 0);
+                    } else {
+                        const vm = parseFloat(curso.costo_matricula) || 0;
+                        if (vm > valorMatricula) valorMatricula = vm;
+                    }
                 }
                 if ($('#cobrar-biblioteca').is(':checked')) {
                     const vb = parseFloat(curso.costo_biblioteca) || 0;
@@ -1363,6 +1392,16 @@
         }
         recalculateTotal(subtotal);
     }
+
+    $(document).on('input', '#boleta-monto-matricula', function() {
+        const raw = $(this).val();
+        window.boletaMatriculaManual = raw === '' ? '' : Math.max(0, parseFloat(raw) || 0);
+        recalculateFromEditablePrices();
+    });
+
+    $(document).on('click', '#btn-ocultar-matricula', function() {
+        $('#cobrar-matricula').prop('checked', false).trigger('change');
+    });
 
     function getRazonesDescuentoSeleccionadas() {
         const list = [];
@@ -1653,6 +1692,7 @@
                         cobrar_inscripcion: $('#cobrar-inscripcion').is(':checked') ? 1 : 0,
                         cobrar_biblioteca: $('#cobrar-biblioteca').is(':checked') ? 1 : 0,
                         cobrar_matricula: $('#cobrar-matricula').is(':checked') ? 1 : 0,
+                        monto_matricula: $('#cobrar-matricula').is(':checked') ? ($('#boleta-monto-matricula').val() || 0) : 0,
                         rubro_ingreso: $('#boleta-rubro-ingreso').val(),
                         pago_inicial: $('#boleta-pago-inicial').val(),
                         pago_inicial_metodo: $('#boleta-pago-inicial-metodo').val(),

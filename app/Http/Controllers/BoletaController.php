@@ -28,7 +28,7 @@ class BoletaController extends Controller
     protected static function ensureBoletasColumns()
     {
         static $checked = false;
-        if ($checked || \Illuminate\Support\Facades\Cache::has('schema_boletas_ok_v4')) {
+        if ($checked || \Illuminate\Support\Facades\Cache::has('schema_boletas_ok_v5')) {
             $checked = true;
             return;
         }
@@ -54,6 +54,7 @@ class BoletaController extends Controller
                 'cobrar_inscripcion' => "ALTER TABLE `boletas` ADD COLUMN `cobrar_inscripcion` TINYINT(1) NOT NULL DEFAULT 0",
                 'cobrar_biblioteca' => "ALTER TABLE `boletas` ADD COLUMN `cobrar_biblioteca` TINYINT(1) NOT NULL DEFAULT 0",
                 'cobrar_matricula' => "ALTER TABLE `boletas` ADD COLUMN `cobrar_matricula` TINYINT(1) NOT NULL DEFAULT 1",
+                'monto_matricula' => "ALTER TABLE `boletas` ADD COLUMN `monto_matricula` DECIMAL(10,2) NULL AFTER `cobrar_matricula`",
                 'pago_inicial' => "ALTER TABLE `boletas` ADD COLUMN `pago_inicial` DECIMAL(10,2) NOT NULL DEFAULT 0.00",
                 'pago_inicial_metodo' => "ALTER TABLE `boletas` ADD COLUMN `pago_inicial_metodo` VARCHAR(50) NULL",
                 'pago_inicial_referencia' => "ALTER TABLE `boletas` ADD COLUMN `pago_inicial_referencia` VARCHAR(255) NULL",
@@ -79,7 +80,7 @@ class BoletaController extends Controller
                 DB::statement("ALTER TABLE `boletas` MODIFY COLUMN `estado` VARCHAR(50) NOT NULL DEFAULT 'pendiente_firma'");
             } catch (\Throwable $eEstado) {}
 
-            \Illuminate\Support\Facades\Cache::put('schema_boletas_ok_v4', true, 86400);
+            \Illuminate\Support\Facades\Cache::put('schema_boletas_ok_v5', true, 86400);
 
             // Asegurar que matriculas tenga id_boleta
             if (Schema::hasTable('matriculas') && !Schema::hasColumn('matriculas', 'id_boleta')) {
@@ -965,6 +966,7 @@ class BoletaController extends Controller
             $cobrar_inscripcion = (bool)($request->cobrar_inscripcion ?? false);
             $cobrar_biblioteca = (bool)($request->cobrar_biblioteca ?? false);
             $cobrar_matricula = (bool)($request->cobrar_matricula ?? true);
+            $monto_matricula = $request->filled('monto_matricula') ? max(0, floatval($request->monto_matricula)) : null;
             $pago_inicial = min($total, max(0, floatval($request->pago_inicial ?? 0)));
             $pago_inicial_metodo = $request->pago_inicial_metodo ?? 'Efectivo';
             $funcionario = auth()->user()->nombre ?? 'Administración';
@@ -998,6 +1000,7 @@ class BoletaController extends Controller
                 'cobrar_inscripcion' => $cobrar_inscripcion,
                 'cobrar_biblioteca' => $cobrar_biblioteca,
                 'cobrar_matricula' => $cobrar_matricula,
+                'monto_matricula' => $cobrar_matricula ? $monto_matricula : 0.00,
                 'fechas_vencimiento_json' => !empty($fechas_vencimiento) ? json_encode($fechas_vencimiento) : null,
                 'otros_rubros_json' => !empty($otros_rubros) ? json_encode($otros_rubros) : null,
                 'cursos_precios_json' => !empty($cursos_precios) ? json_encode($cursos_precios) : null,
@@ -1081,6 +1084,7 @@ class BoletaController extends Controller
             $cobrar_inscripcion = (bool)($request->cobrar_inscripcion ?? false);
             $cobrar_biblioteca = (bool)($request->cobrar_biblioteca ?? false);
             $cobrar_matricula = (bool)($request->cobrar_matricula ?? true);
+            $monto_matricula = $request->filled('monto_matricula') ? max(0, floatval($request->monto_matricula)) : null;
             $pago_inicial = min($total, max(0, floatval($request->pago_inicial ?? 0)));
             $pago_inicial_metodo = $request->pago_inicial_metodo ?? 'Efectivo';
             $funcionario = auth()->user()->nombre ?? 'Administración';
@@ -1128,6 +1132,7 @@ class BoletaController extends Controller
                 'cobrar_inscripcion' => $cobrar_inscripcion,
                 'cobrar_biblioteca' => $cobrar_biblioteca,
                 'cobrar_matricula' => $cobrar_matricula,
+                'monto_matricula' => $cobrar_matricula ? $monto_matricula : 0.00,
                 'fechas_vencimiento_json' => !empty($fechas_vencimiento) ? json_encode($fechas_vencimiento) : null,
                 'otros_rubros_json' => !empty($otros_rubros) ? json_encode($otros_rubros) : null,
                 'cursos_precios_json' => !empty($cursos_precios) ? json_encode($cursos_precios) : null,
@@ -1361,6 +1366,7 @@ class BoletaController extends Controller
             $cobrar_inscripcion = (bool)($request->cobrar_inscripcion ?? false);
             $cobrar_biblioteca = (bool)($request->cobrar_biblioteca ?? false);
             $cobrar_matricula = (bool)($request->cobrar_matricula ?? false);
+            $monto_matricula = $request->filled('monto_matricula') ? max(0, floatval($request->monto_matricula)) : null;
             $fechas_vencimiento = is_array($request->fechas_vencimiento) ? $request->fechas_vencimiento : [];
             $cursos_precios = $this->parseCursosPrecios($request->input('cursos_precios', []));
             $razones_descuento = array_values(array_filter(array_map('trim', (array) $request->input('razones_descuento', []))));
@@ -1386,6 +1392,7 @@ class BoletaController extends Controller
                 'cobrar_inscripcion' => $cobrar_inscripcion,
                 'cobrar_biblioteca' => $cobrar_biblioteca,
                 'cobrar_matricula' => $cobrar_matricula,
+                'monto_matricula' => $cobrar_matricula ? $monto_matricula : 0.00,
                 'fechas_vencimiento_json' => !empty($fechas_vencimiento) ? json_encode($fechas_vencimiento) : null,
                 'otros_rubros_json' => !empty($otros_rubros) ? json_encode($otros_rubros) : null,
                 'cursos_precios_json' => !empty($cursos_precios) ? json_encode($cursos_precios) : null,

@@ -397,6 +397,7 @@ const currencyFormatter = new Intl.NumberFormat('es-CR', {
 
 const montoYaPagado = {{ floatval($boleta->monto_pagado ?? 0) }};
 const fechasGuardadas = @json($fechas_vencimiento_saved);
+let montoMatriculaManual = @json($boleta->monto_matricula !== null ? floatval($boleta->monto_matricula) : null);
 
 // Estado en memoria de los cursos de la boleta
 let cursosBoleta = @json($cursos_actuales).map(c => ({
@@ -568,8 +569,32 @@ function renderBoletaEditable() {
     if (valorBiblioteca > 0) {
         tbody.append(`<tr><td class="fw-bold text-primary">BIB-01</td><td>USO DE BIBLIOTECA VIRTUAL</td><td class="text-end fw-bold">${currencyFormatter.format(valorBiblioteca)}</td><td></td></tr>`);
     }
-    if (valorMatricula > 0) {
-        tbody.append(`<tr><td class="fw-bold text-primary">ADM-01</td><td>MATRÍCULA DEL PERÍODO</td><td class="text-end fw-bold">${currencyFormatter.format(valorMatricula)}</td><td></td></tr>`);
+    if (valorMatricula > 0 || $('#edit-cobrar-matricula').is(':checked')) {
+        if ($('#edit-cobrar-matricula').is(':checked')) {
+            if (montoMatriculaManual !== null && montoMatriculaManual !== undefined) {
+                valorMatricula = montoMatriculaManual === '' ? 0 : Math.max(0, parseFloat(montoMatriculaManual) || 0);
+            }
+            const matVal = (montoMatriculaManual === '')
+                ? ''
+                : (valorMatricula > 0 ? valorMatricula.toFixed(2) : '');
+            tbody.append(`
+                <tr>
+                    <td class="fw-bold text-primary">ADM-01</td>
+                    <td>MATRÍCULA DEL PERÍODO</td>
+                    <td class="text-end">
+                        <div class="input-group input-group-sm justify-content-end">
+                            <span class="input-group-text bg-light fw-bold">₡</span>
+                            <input type="number" min="0" step="0.01" id="edit-boleta-monto-matricula" class="form-control form-control-sm text-end fw-bold" placeholder="0.00" value="${matVal}">
+                        </div>
+                    </td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="$('#edit-cobrar-matricula').prop('checked', false).trigger('change');" title="Ocultar matrícula">
+                            <i class="bi bi-eye-slash"></i>
+                        </button>
+                    </td>
+                </tr>
+            `);
+        }
     }
 
     cursosBoleta.forEach((c, idx) => {
@@ -620,6 +645,10 @@ function recalculateTotals() {
         if ($('#edit-cobrar-matricula').is(':checked') && c.costo_matricula > valorMatricula) valorMatricula = c.costo_matricula;
     });
 
+    if ($('#edit-cobrar-matricula').is(':checked') && montoMatriculaManual !== null && montoMatriculaManual !== undefined) {
+        valorMatricula = montoMatriculaManual === '' ? 0 : Math.max(0, parseFloat(montoMatriculaManual) || 0);
+    }
+
     subtotal += valorInscripcion + valorBiblioteca + valorMatricula;
     otrosRubros.forEach(r => {
         subtotal += (parseFloat(r.precio) || 0) * (parseInt(r.cantidad) || 1);
@@ -667,6 +696,12 @@ $(document).on('input', '.edit-curso-precio-input', function() {
     if (cursosBoleta[idx]) {
         cursosBoleta[idx].precio = Math.max(0, parseFloat($(this).val()) || 0);
     }
+    recalculateTotals();
+});
+
+$(document).on('input', '#edit-boleta-monto-matricula', function() {
+    const raw = $(this).val();
+    montoMatriculaManual = raw === '' ? '' : Math.max(0, parseFloat(raw) || 0);
     recalculateTotals();
 });
 
@@ -738,6 +773,7 @@ $('#btn-guardar-edicion-boleta').on('click', function() {
             cobrar_inscripcion: $('#edit-cobrar-inscripcion').is(':checked') ? 1 : 0,
             cobrar_biblioteca: $('#edit-cobrar-biblioteca').is(':checked') ? 1 : 0,
             cobrar_matricula: $('#edit-cobrar-matricula').is(':checked') ? 1 : 0,
+            monto_matricula: $('#edit-cobrar-matricula').is(':checked') ? ($('#edit-boleta-monto-matricula').val() || 0) : 0,
             rubro_ingreso: $('#edit-boleta-rubro-ingreso').val(),
             fechas_vencimiento: fechasVencimiento,
             razones_descuento: razonesDescuento,
