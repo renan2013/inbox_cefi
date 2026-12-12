@@ -26,7 +26,10 @@ class Usuario extends Authenticatable
         'creado_en',
         'fecha_nacimiento',
         'origen',
-        'telefono'
+        'telefono',
+        'estado_acceso',
+        'motivo_inactividad',
+        'fecha_inactividad'
     ];
 
     protected $hidden = [
@@ -42,6 +45,7 @@ class Usuario extends Authenticatable
         return [
             'creado_en' => 'datetime',
             'fecha_nacimiento' => 'date',
+            'fecha_inactividad' => 'datetime',
         ];
     }
 
@@ -79,6 +83,28 @@ class Usuario extends Authenticatable
     public function matriculas()
     {
         return $this->hasMany(Matricula::class, 'id_estudiante', 'id');
+    }
+
+    /**
+     * Determina si la cuenta del usuario tiene acceso activo a la plataforma.
+     */
+    public function estaActivo(): bool
+    {
+        $estado = strtolower(trim((string) ($this->estado_acceso ?? 'activo')));
+        return $estado === '' || $estado === 'activo';
+    }
+
+    /**
+     * Etiqueta legible del estado de acceso institucional.
+     */
+    public function etiquetaEstadoAcceso(): string
+    {
+        return match (strtolower(trim((string) ($this->estado_acceso ?? 'activo')))) {
+            'graduado'  => 'Graduado (Inactivo)',
+            'retirado'  => 'Retirado (Inactivo)',
+            'bloqueado' => 'Bloqueado (Inactivo)',
+            default     => 'Activo',
+        };
     }
 
     /**

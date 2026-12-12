@@ -510,17 +510,29 @@
         <!-- Filter Form & Instant Search -->
         <div class="filter-section">
             <form action="{{ route('usuarios.index') }}" method="GET" id="filterForm" class="row g-3 align-items-end">
-                <div class="{{ $moodleSyncActivo ? 'col-lg-4' : 'col-lg-5' }} col-md-6">
+                <div class="{{ $moodleSyncActivo ? 'col-lg-3' : 'col-lg-3' }} col-md-6">
                     <label for="liveSearch" class="form-label text-white-50 fw-semibold mb-2 d-flex justify-content-between">
-                        <span>Búsqueda Universal en Tiempo Real</span>
+                        <span>Búsqueda Universal</span>
                         <span class="badge bg-secondary bg-opacity-25 text-white-50 font-monospace">Atajo: /</span>
                     </label>
                     <div class="input-group">
                         <span class="input-group-text bg-transparent border-end-0 border-2" style="border-color: var(--border-dark); border-top-left-radius: 0.75rem; border-bottom-left-radius: 0.75rem; color: var(--text-muted);">
                             <i class="bi bi-search"></i>
                         </span>
-                        <input type="text" name="search" id="liveSearch" class="form-control form-control-custom border-start-0 ps-0" placeholder="Nombre completo, apellidos, cédula, email, teléfono, rol, etiqueta, #ID..." value="{{ request('search') }}" autocomplete="off">
+                        <input type="text" name="search" id="liveSearch" class="form-control form-control-custom border-start-0 ps-0" placeholder="Nombre, cédula, email, rol, etiqueta, #ID..." value="{{ request('search') }}" autocomplete="off">
                     </div>
+                </div>
+
+                <div class="col-lg-2 col-md-4">
+                    <label for="estadoAccesoFilter" class="form-label text-white-50 fw-semibold mb-2">Estado de Acceso</label>
+                    <select name="estado_acceso" id="estadoAccesoFilter" class="form-select form-control-custom" onchange="document.getElementById('filterForm').submit()">
+                        <option value="">Todos los Estados</option>
+                        <option value="activo" {{ request('estado_acceso') == 'activo' ? 'selected' : '' }}>🟢 Solo Activos</option>
+                        <option value="inactivo" {{ request('estado_acceso') == 'inactivo' ? 'selected' : '' }}>🚫 Todos los Inactivos</option>
+                        <option value="graduado" {{ request('estado_acceso') == 'graduado' ? 'selected' : '' }}>🎓 Graduado / Finalizó</option>
+                        <option value="retirado" {{ request('estado_acceso') == 'retirado' ? 'selected' : '' }}>🟠 Retirado / Renuncia</option>
+                        <option value="bloqueado" {{ request('estado_acceso') == 'bloqueado' ? 'selected' : '' }}>🔴 Bloqueado / Baja</option>
+                    </select>
                 </div>
 
                 <div class="col-lg-2 col-md-4">
@@ -649,6 +661,15 @@
                                                 @if ($isSelf)
                                                     <span class="badge bg-primary bg-opacity-25 text-primary ms-1" style="font-size: 0.65rem;">Tú</span>
                                                 @endif
+                                                @if (!$usuario->estaActivo())
+                                                    @php
+                                                        $estAcc = strtolower((string) ($usuario->estado_acceso ?? ''));
+                                                        $badgeInacClass = $estAcc === 'bloqueado' ? 'bg-danger text-white' : ($estAcc === 'retirado' ? 'bg-warning text-dark' : 'bg-secondary text-white');
+                                                    @endphp
+                                                    <span class="badge {{ $badgeInacClass }} rounded-pill ms-1 user-badge-inactivo" style="font-size: 0.66rem;" title="Motivo: {{ $usuario->motivo_inactividad ?: 'Sin comentario registrado' }}">
+                                                        <i class="bi bi-slash-circle me-1"></i>{{ $usuario->etiquetaEstadoAcceso() }}
+                                                    </span>
+                                                @endif
                                             </div>
                                             <small class="text-white-50 font-monospace">#ID {{ str_pad($usuario->id, 4, '0', STR_PAD_LEFT) }}</small>
                                         </div>
@@ -765,6 +786,8 @@
                                             data-email="{{ $usuario->email }}"
                                             data-telefono="{{ $usuario->telefono }}"
                                             data-rol-id="{{ $usuario->id_rol }}"
+                                            data-estado-acceso="{{ $usuario->estado_acceso ?: 'activo' }}"
+                                            data-motivo-inactividad="{{ $usuario->motivo_inactividad ?? '' }}"
                                             data-origen="{{ strtolower($usuario->origen) }}"
                                             title="Editar datos de {{ $nombreCompleto }}">
                                             <i class="bi bi-pencil-square"></i>
@@ -978,10 +1001,27 @@
                                 </div>
                             </div>
 
-                            <div class="mb-2">
-                                <label for="edit-user-password" class="form-label form-label-custom small fw-bold">Nueva Contraseña (Opcional)</label>
-                                <input type="password" class="form-control form-control-custom" id="edit-user-password" name="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" readonly onfocus="this.removeAttribute('readonly')" placeholder="Dejar en blanco para conservar la actual">
-                                <small class="text-white-50 d-block mt-1">Escriba una contraseña solo si desea cambiarla (mínimo 6 caracteres).</small>
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label for="edit-user-estado-acceso" class="form-label form-label-custom small fw-bold">Estado de Acceso a Plataforma</label>
+                                    <select class="form-select form-control-custom" id="edit-user-estado-acceso" name="estado_acceso">
+                                        <option value="activo">🟢 Activo (Con acceso normal)</option>
+                                        <option value="graduado">🎓 Graduado / Finalizó (Inactivo)</option>
+                                        <option value="retirado">🟠 Retirado / Renuncia (Inactivo)</option>
+                                        <option value="bloqueado">🔴 Bloqueado / Baja (Inactivo)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="edit-user-password" class="form-label form-label-custom small fw-bold">Nueva Contraseña (Opcional)</label>
+                                    <input type="password" class="form-control form-control-custom" id="edit-user-password" name="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" readonly onfocus="this.removeAttribute('readonly')" placeholder="Dejar en blanco para conservar la actual">
+                                </div>
+                            </div>
+
+                            <div class="mb-2" id="grupo-edit-motivo-inactividad" style="display: none;">
+                                <label for="edit-user-motivo-inactividad" class="form-label form-label-custom small fw-bold text-warning">
+                                    <i class="bi bi-chat-left-text me-1"></i> Motivo / Comentario Interno de Inactivación
+                                </label>
+                                <textarea class="form-control form-control-custom" id="edit-user-motivo-inactividad" name="motivo_inactividad" rows="2" maxlength="1000" placeholder="Ej: Finalizó programa en dic 2026 / Se retiró por motivos personales / Baja en mal término... (Solo visible para administración)"></textarea>
                             </div>
                         </div>
                         <div class="modal-footer border-top px-4 py-3 d-flex justify-content-between" style="border-color: var(--border-dark) !important;">
@@ -1400,6 +1440,8 @@
                     const email = this.getAttribute('data-email') || '';
                     const telefono = this.getAttribute('data-telefono') || '';
                     const rolId = this.getAttribute('data-rol-id') || '';
+                    const estadoAcceso = this.getAttribute('data-estado-acceso') || 'activo';
+                    const motivoInactividad = this.getAttribute('data-motivo-inactividad') || '';
 
                     document.getElementById('edit-user-id').value = id;
                     document.getElementById('edit-user-nombre').value = nombre;
@@ -1408,6 +1450,9 @@
                     document.getElementById('edit-user-email').value = email;
                     document.getElementById('edit-user-telefono').value = telefono;
                     document.getElementById('edit-user-rol').value = rolId;
+                    document.getElementById('edit-user-estado-acceso').value = estadoAcceso;
+                    document.getElementById('edit-user-motivo-inactividad').value = motivoInactividad;
+                    document.getElementById('grupo-edit-motivo-inactividad').style.display = (estadoAcceso !== 'activo') ? 'block' : 'none';
                     const passField = document.getElementById('edit-user-password');
                     passField.setAttribute('readonly', 'readonly');
                     passField.value = '';
@@ -1416,6 +1461,13 @@
 
                     if (modalUser) modalUser.show();
                 });
+            });
+
+            document.getElementById('edit-user-estado-acceso')?.addEventListener('change', function() {
+                const grp = document.getElementById('grupo-edit-motivo-inactividad');
+                if (grp) {
+                    grp.style.display = (this.value !== 'activo') ? 'block' : 'none';
+                }
             });
 
             window.guardarEdicionUsuario = async function(e) {
@@ -1462,10 +1514,18 @@
                             row.setAttribute('data-telefono', u.telefono || '');
                             row.setAttribute('data-rol-id', u.id_rol);
 
-                            // Actualizar nombre
+                            // Actualizar nombre e insignia de estado
                             const nameEl = row.querySelector('.user-name-primary');
                             if (nameEl) {
-                                nameEl.innerHTML = (u.apellidos ? `<strong class="text-white">${u.apellidos}</strong>, ${u.nombre}` : `<strong class="text-white">${u.nombre}</strong>`);
+                                let badgeInacHtml = '';
+                                const estU = (u.estado_acceso || 'activo').toLowerCase();
+                                if (estU !== 'activo') {
+                                    const bCls = estU === 'bloqueado' ? 'bg-danger text-white' : (estU === 'retirado' ? 'bg-warning text-dark' : 'bg-secondary text-white');
+                                    const bTxt = estU === 'graduado' ? 'Graduado (Inactivo)' : (estU === 'retirado' ? 'Retirado (Inactivo)' : 'Bloqueado (Inactivo)');
+                                    const motTxt = (u.motivo_inactividad || 'Sin comentario registrado').replace(/"/g, '&quot;');
+                                    badgeInacHtml = ` <span class="badge ${bCls} rounded-pill ms-1 user-badge-inactivo" style="font-size: 0.66rem;" title="Motivo: ${motTxt}"><i class="bi bi-slash-circle me-1"></i>${bTxt}</span>`;
+                                }
+                                nameEl.innerHTML = (u.apellidos ? `<strong class="text-white">${u.apellidos}</strong>, ${u.nombre}` : `<strong class="text-white">${u.nombre}</strong>`) + badgeInacHtml;
                             }
                             // Actualizar email y teléfono
                             const emailCell = row.cells[1];
@@ -1496,6 +1556,8 @@
                                 editBtn.setAttribute('data-email', u.email);
                                 editBtn.setAttribute('data-telefono', u.telefono || '');
                                 editBtn.setAttribute('data-rol-id', u.id_rol);
+                                editBtn.setAttribute('data-estado-acceso', u.estado_acceso || 'activo');
+                                editBtn.setAttribute('data-motivo-inactividad', u.motivo_inactividad || '');
                             }
                         }
 

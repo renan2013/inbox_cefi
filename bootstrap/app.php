@@ -12,6 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [
+            \App\Http\Middleware\EnsureUserActive::class,
+        ]);
         $middleware->alias([
             'module'       => \App\Http\Middleware\CheckModuleEnabled::class,
             'admin.config' => \App\Http\Middleware\EnsureConfigAdminAuthorized::class,

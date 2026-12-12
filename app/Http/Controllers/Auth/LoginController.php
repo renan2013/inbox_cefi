@@ -15,7 +15,14 @@ class LoginController extends Controller
     public function showLoginForm()
     {
         if (Auth::check()) {
-            return $this->redirectDestinoSegunRol(Auth::user());
+            $u = Auth::user();
+            if ($u && method_exists($u, 'estaActivo') && !$u->estaActivo()) {
+                Auth::logout();
+                session()->invalidate();
+                session()->regenerateToken();
+            } else {
+                return $this->redirectDestinoSegunRol($u);
+            }
         }
 
         // Generar Captcha Matemático si no existe en la sesión
@@ -47,8 +54,21 @@ class LoginController extends Controller
         }
 
         // Intentar autenticación
+        \App\Http\Controllers\UsuarioController::ensureUsuariosAccesoColumns();
         $credentials = $request->only('email', 'password');
         if (Auth::attempt($credentials)) {
+            $user = Auth::user();
+            if ($user && method_exists($user, 'estaActivo') && !$user->estaActivo()) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+                $this->generateCaptcha();
+
+                return back()->withInput()->withErrors([
+                    'email' => 'Su cuenta se encuentra inactiva o deshabilitada. Comuníquese con la administración de CEFI.',
+                ]);
+            }
+
             $request->session()->regenerate();
 
             // Limpiar captcha

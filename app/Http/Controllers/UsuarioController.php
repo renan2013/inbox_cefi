@@ -17,6 +17,37 @@ use Illuminate\Support\Facades\Schema;
 class UsuarioController extends Controller
 {
     /**
+     * Asegura que la tabla usuarios tenga las columnas de control de estado de acceso e inactividad.
+     */
+    public static function ensureUsuariosAccesoColumns(): void
+    {
+        static $checked = false;
+        if ($checked || \Illuminate\Support\Facades\Cache::has('schema_usuarios_acceso_ok_v1')) {
+            $checked = true;
+            return;
+        }
+        $checked = true;
+
+        try {
+            if (!Schema::hasTable('usuarios')) {
+                return;
+            }
+            $existing = array_map('strtolower', Schema::getColumnListing('usuarios'));
+            if (!in_array('estado_acceso', $existing, true)) {
+                DB::statement("ALTER TABLE `usuarios` ADD COLUMN `estado_acceso` VARCHAR(40) NOT NULL DEFAULT 'activo' AFTER `id_rol`");
+            }
+            if (!in_array('motivo_inactividad', $existing, true)) {
+                DB::statement("ALTER TABLE `usuarios` ADD COLUMN `motivo_inactividad` TEXT NULL AFTER `estado_acceso`");
+            }
+            if (!in_array('fecha_inactividad', $existing, true)) {
+                DB::statement("ALTER TABLE `usuarios` ADD COLUMN `fecha_inactividad` DATETIME NULL AFTER `motivo_inactividad`");
+            }
+            \Illuminate\Support\Facades\Cache::put('schema_usuarios_acceso_ok_v1', true, 86400);
+        } catch (\Throwable $e) {
+            // Ignorar si no aplica en entorno local
+        }
+    }
+    /**
      * Asegura la existencia de las tablas de etiquetas personalizadas de usuarios.
      */
     protected static function ensureEtiquetasTables(): void
@@ -57,6 +88,7 @@ class UsuarioController extends Controller
      */
     public function index(Request $request)
     {
+        self::ensureUsuariosAccesoColumns();
         self::ensureEtiquetasTables();
         $moodleSyncEnabled = ModuleService::isEnabled('moodle_sync');
 
@@ -134,6 +166,20 @@ class UsuarioController extends Controller
                 $query->whereDoesntHave('expediente');
             } elseif ($expStatus === 'con_expediente') {
                 $query->whereHas('expediente');
+            }
+        }
+
+        // Filtro por Estado de Acceso (Activo / Inactivos)
+        if ($request->filled('estado_acceso')) {
+            $estAcceso = strtolower(trim((string) $request->estado_acceso));
+            if ($estAcceso === 'activo') {
+                $query->where(function ($qa) {
+                    $qa->whereNull('estado_acceso')->orWhere('estado_acceso', '')->orWhere('estado_acceso', 'activo');
+                });
+            } elseif ($estAcceso === 'inactivo') {
+                $query->whereNotNull('estado_acceso')->whereNotIn('estado_acceso', ['', 'activo']);
+            } elseif (in_array($estAcceso, ['graduado', 'retirado', 'bloqueado'], true)) {
+                $query->where('estado_acceso', $estAcceso);
             }
         }
 
@@ -528,6 +574,7 @@ class UsuarioController extends Controller
      */
     public function edit($id)
     {
+        self::ensureUsuariosAccesoColumns();
         $usuario = Usuario::with('rol')->findOrFail($id);
         $esAdminGen = auth()->user()->esAdminGeneral();
         if (!$esAdminGen && $usuario->esAdminGeneral()) {
@@ -542,7 +589,8 @@ class UsuarioController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $usuario = Usuario::with('rol')->findOrFail($id);
+        self::ensureUsuariosAccesoColumns();
+        $usuario = Usuario::with(['rol', 'expediente'])->findOrFail($id);
         $esAdminGen = auth()->user()->esAdminGeneral();
 
         $request->validate([
@@ -552,7 +600,9 @@ class UsuarioController extends Controller
             'email' => 'required|email|unique:usuarios,email,' . $usuario->id,
             'telefono' => 'nullable|string|max:20',
             'password' => 'nullable|string|min:6',
-            'id_rol' => 'required|integer|exists:roles,id'
+            'id_rol' => 'required|integer|exists:roles,id',
+            'estado_acceso' => 'nullable|string|in:activo,graduado,retirado,bloqueado',
+            'motivo_inactividad' => 'nullable|string|max:1000',
         ], [
             'nombre.required' => 'El nombre es obligatorio.',
             'apellidos.required' => 'Los apellidos son obligatorios.',
@@ -570,12 +620,40 @@ class UsuarioController extends Controller
             abort(403, $msg);
         }
 
+        $estadoAccesoNuevo = strtolower(trim((string) $request->input('estado_acceso', $usuario->estado_acceso ?: 'activo')));
+        if (!in_array($estadoAccesoNuevo, ['activo', 'graduado', 'retirado', 'bloqueado'], true)) {
+            $estadoAccesoNuevo = 'activo';
+        }
+
+        if ($estadoAccesoNuevo !== 'activo' && ((int)$usuario->id === (int)auth()->id() || (int)$usuario->id === 1)) {
+            $msgSelf = 'Por seguridad, no puede desactivar su propia cuenta ni la del Administrador Principal.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msgSelf], 422);
+            }
+            return back()->withInput()->withErrors(['estado_acceso' => $msgSelf]);
+        }
+
+        $estadoAnterior = strtolower(trim((string) ($usuario->estado_acceso ?: 'activo')));
+        $motivoAnterior = trim((string) ($usuario->motivo_inactividad ?? ''));
+        $motivoNuevo = trim((string) $request->input('motivo_inactividad', ''));
+
         $usuario->nombre = $request->nombre;
         $usuario->apellidos = $request->apellidos;
         $usuario->cedula = $request->cedula;
         $usuario->email = $request->email;
         $usuario->telefono = $request->telefono;
         $usuario->id_rol = $request->id_rol;
+        $usuario->estado_acceso = $estadoAccesoNuevo;
+
+        if ($estadoAccesoNuevo === 'activo') {
+            $usuario->motivo_inactividad = null;
+            $usuario->fecha_inactividad = null;
+        } else {
+            $usuario->motivo_inactividad = $motivoNuevo !== '' ? $motivoNuevo : null;
+            if ($estadoAnterior !== $estadoAccesoNuevo || empty($usuario->fecha_inactividad)) {
+                $usuario->fecha_inactividad = now();
+            }
+        }
 
         $newPassword = trim((string) $request->input('password', ''));
         if ($newPassword !== '') {
@@ -583,6 +661,21 @@ class UsuarioController extends Controller
         }
 
         $usuario->save();
+
+        // Registrar nota en la bitácora del Expediente Digital si el usuario pasó a inactivo o cambió el motivo
+        if ($estadoAccesoNuevo !== 'activo' && $usuario->expediente && ($estadoAnterior !== $estadoAccesoNuevo || ($motivoNuevo !== '' && $motivoNuevo !== $motivoAnterior))) {
+            try {
+                \App\Models\ExpedienteObservacion::create([
+                    'id_expediente' => $usuario->expediente->id_expediente,
+                    'id_autor'      => auth()->id() ?? 1,
+                    'categoria'     => 'General',
+                    'observacion'   => 'Cambio de Estado de Acceso a [' . $usuario->etiquetaEstadoAcceso() . ']' . ($motivoNuevo !== '' ? ': ' . $motivoNuevo : '.'),
+                    'fecha_creacion'=> now(),
+                ]);
+            } catch (\Throwable $eBit) {
+                // No interrumpir guardado de usuario
+            }
+        }
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([

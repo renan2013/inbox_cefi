@@ -183,15 +183,32 @@
                                 <div class="form-text text-white-50">Incluya el código de país (ej: 506 para Costa Rica).</div>
                             </div>
 
-                            <div class="mb-4">
-                                <label for="id_rol" class="form-label form-label-custom"><i class="bi bi-shield-check"></i> Rol Institucional</label>
-                                <select name="id_rol" id="id_rol" class="form-select form-select-custom" required>
-                                    @foreach ($roles as $rol)
-                                        <option value="{{ $rol->id }}" {{ old('id_rol', $usuario->id_rol) == $rol->id ? 'selected' : '' }}>
-                                            {{ $rol->nombre }}
-                                        </option>
-                                    @endforeach
-                                </select>
+                            <div class="row">
+                                <div class="col-md-6 mb-4">
+                                    <label for="id_rol" class="form-label form-label-custom"><i class="bi bi-shield-check"></i> Rol Institucional</label>
+                                    <select name="id_rol" id="id_rol" class="form-select form-select-custom" required>
+                                        @foreach ($roles as $rol)
+                                            <option value="{{ $rol->id }}" {{ old('id_rol', $usuario->id_rol) == $rol->id ? 'selected' : '' }}>
+                                                {{ $rol->nombre }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="col-md-6 mb-4">
+                                    @php $estAccEdit = old('estado_acceso', $usuario->estado_acceso ?: 'activo'); @endphp
+                                    <label for="estado_acceso" class="form-label form-label-custom"><i class="bi bi-person-lock"></i> Estado de Acceso a Plataforma</label>
+                                    <select name="estado_acceso" id="estado_acceso" class="form-select form-select-custom">
+                                        <option value="activo" {{ $estAccEdit === 'activo' ? 'selected' : '' }}>🟢 Activo (Con acceso normal)</option>
+                                        <option value="graduado" {{ $estAccEdit === 'graduado' ? 'selected' : '' }}>🎓 Graduado / Finalizó (Inactivo)</option>
+                                        <option value="retirado" {{ $estAccEdit === 'retirado' ? 'selected' : '' }}>🟠 Retirado / Renuncia (Inactivo)</option>
+                                        <option value="bloqueado" {{ $estAccEdit === 'bloqueado' ? 'selected' : '' }}>🔴 Bloqueado / Baja (Inactivo)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="mb-4" id="grupo-motivo-inactividad-full" style="{{ $estAccEdit !== 'activo' ? '' : 'display: none;' }}">
+                                <label for="motivo_inactividad" class="form-label form-label-custom text-warning"><i class="bi bi-chat-left-text"></i> Motivo / Comentario Interno de Inactivación</label>
+                                <textarea name="motivo_inactividad" id="motivo_inactividad" rows="3" maxlength="1000" class="form-control form-control-custom" placeholder="Ej: Terminó carrera en dic 2026 / Renunció / Baja en mal término... (Solo visible para administración)">{{ old('motivo_inactividad', $usuario->motivo_inactividad) }}</textarea>
                             </div>
 
                             <div class="mb-4">
@@ -230,6 +247,14 @@
 @section('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        const estadoSel = document.getElementById('estado_acceso');
+        const grupoMotivo = document.getElementById('grupo-motivo-inactividad-full');
+        if (estadoSel && grupoMotivo) {
+            estadoSel.addEventListener('change', function() {
+                grupoMotivo.style.display = (this.value !== 'activo') ? 'block' : 'none';
+            });
+        }
+
         const toggleBtn = document.getElementById('togglePasswordVisibility');
         const passwordInput = document.getElementById('password');
         const generateBtn = document.getElementById('generatePasswordBtn');
