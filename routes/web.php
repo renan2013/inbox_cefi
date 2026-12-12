@@ -370,6 +370,8 @@ Route::middleware('auth')->group(function () {
     // --- FINANZAS, MOROSIDAD Y ESTADO DE CUENTA ---
     Route::middleware(['module:finanzas', 'no.alumno'])->group(function () {
         Route::get('/boletas/estado-cuenta', [BoletaController::class, 'estadoCuenta'])->name('boletas.estado_cuenta');
+        Route::get('/boletas/reporte-semanal', [BoletaController::class, 'reporteSemanal'])->name('boletas.reporte_semanal');
+        Route::get('/boletas/reporte-semanal/excel', [BoletaController::class, 'exportarReporteSemanalExcel'])->name('boletas.reporte_semanal_excel');
         Route::get('/boletas/estado-cuenta/{id}/ajax', [BoletaController::class, 'getEstadoCuentaAjax'])->name('boletas.estado_cuenta_ajax');
         Route::get('/boletas/morosidad', [BoletaController::class, 'morosidad'])->name('boletas.morosidad');
         Route::post('/boletas/cuotas/{id}/ajustar-interes', [BoletaController::class, 'ajustarInteresManual'])->name('boletas.ajustar_interes_manual');

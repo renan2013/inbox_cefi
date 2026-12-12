@@ -572,7 +572,14 @@
                                 <option value="Efectivo" selected>Efectivo</option>
                                 <option value="Tarjeta">Tarjeta de Crédito / Débito</option>
                             </select>
-                            <label class="small fw-bold text-muted mb-2 d-block">Referencia / Comprobante:</label>
+                            <label class="small fw-bold text-muted mb-2 d-block">Cuenta de Registro:</label>
+                            <select id="boleta-pago-inicial-cuenta" class="form-select form-select-sm fw-bold rounded-3 mb-2">
+                                <option value="BCR CEFI">BCR CEFI</option>
+                                <option value="BN CEFI">BN CEFI</option>
+                                <option value="BAC CEFI">BAC CEFI</option>
+                                <option value="CAJA EFECTIVO">CAJA EFECTIVO</option>
+                            </select>
+                            <label class="small fw-bold text-muted mb-2 d-block">Referencia / Comprobante (Ej: SP-86794293):</label>
                             <input type="text" id="boleta-pago-inicial-referencia" class="form-control form-control-sm border-2 rounded-3" placeholder="Opcional: No. Comprobante">
                         </div>
 
@@ -1583,6 +1590,7 @@
                         rubro_ingreso: $('#boleta-rubro-ingreso').val(),
                 pago_inicial: $('#boleta-pago-inicial').val(),
                 pago_inicial_metodo: $('#boleta-pago-inicial-metodo').val(),
+                pago_inicial_cuenta: $('#boleta-pago-inicial-cuenta').val(),
                 pago_inicial_referencia: $('#boleta-pago-inicial-referencia').val(),
                 fechas_vencimiento: fechas_vencimiento,
                 cursos_ids: cursos_seleccionados,
@@ -1696,6 +1704,7 @@
                         rubro_ingreso: $('#boleta-rubro-ingreso').val(),
                         pago_inicial: $('#boleta-pago-inicial').val(),
                         pago_inicial_metodo: $('#boleta-pago-inicial-metodo').val(),
+                        pago_inicial_cuenta: $('#boleta-pago-inicial-cuenta').val(),
                         pago_inicial_referencia: $('#boleta-pago-inicial-referencia').val(),
                         fechas_vencimiento: fechas_vencimiento,
                         cursos_ids: cursos_seleccionados,

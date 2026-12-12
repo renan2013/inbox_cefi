@@ -16,6 +16,11 @@ class Pago extends Model
         'monto',
         'fecha_pago',
         'metodo_pago',
+        'comprobante',
+        'cuenta_registro',
+        'descripcion_pago',
+        'comision_porcentaje',
+        'ingreso_neto',
         'referencia',
         'interes_condonado',
         'enviado_email',
@@ -25,6 +30,8 @@ class Pago extends Model
 
     protected $casts = [
         'monto' => 'decimal:2',
+        'comision_porcentaje' => 'decimal:2',
+        'ingreso_neto' => 'decimal:2',
         'interes_condonado' => 'decimal:2',
         'fecha_pago' => 'datetime',
         'enviado_email' => 'boolean'

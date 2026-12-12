@@ -28,7 +28,7 @@ class BoletaController extends Controller
     protected static function ensureBoletasColumns()
     {
         static $checked = false;
-        if ($checked || \Illuminate\Support\Facades\Cache::has('schema_boletas_ok_v5')) {
+        if ($checked || \Illuminate\Support\Facades\Cache::has('schema_boletas_ok_v6')) {
             $checked = true;
             return;
         }
@@ -80,7 +80,26 @@ class BoletaController extends Controller
                 DB::statement("ALTER TABLE `boletas` MODIFY COLUMN `estado` VARCHAR(50) NOT NULL DEFAULT 'pendiente_firma'");
             } catch (\Throwable $eEstado) {}
 
-            \Illuminate\Support\Facades\Cache::put('schema_boletas_ok_v5', true, 86400);
+            \Illuminate\Support\Facades\Cache::put('schema_boletas_ok_v6', true, 86400);
+
+            // Asegurar columnas contables para Reporte Semanal CEFI en tabla pagos
+            if (Schema::hasTable('pagos')) {
+                $existingPagos = array_map('strtolower', Schema::getColumnListing('pagos'));
+                $colsPagos = [
+                    'comprobante' => "ALTER TABLE `pagos` ADD COLUMN `comprobante` VARCHAR(100) NULL AFTER `metodo_pago`",
+                    'cuenta_registro' => "ALTER TABLE `pagos` ADD COLUMN `cuenta_registro` VARCHAR(60) NULL DEFAULT 'BCR CEFI' AFTER `comprobante`",
+                    'descripcion_pago' => "ALTER TABLE `pagos` ADD COLUMN `descripcion_pago` VARCHAR(80) NULL DEFAULT 'MENSUALIDAD' AFTER `cuenta_registro`",
+                    'comision_porcentaje' => "ALTER TABLE `pagos` ADD COLUMN `comision_porcentaje` DECIMAL(5,2) NOT NULL DEFAULT 0.00 AFTER `descripcion_pago`",
+                    'ingreso_neto' => "ALTER TABLE `pagos` ADD COLUMN `ingreso_neto` DECIMAL(10,2) NULL AFTER `comision_porcentaje`",
+                ];
+                foreach ($colsPagos as $cPago => $sqlPago) {
+                    if (!in_array($cPago, $existingPagos, true)) {
+                        try {
+                            DB::statement($sqlPago);
+                        } catch (\Throwable $eColPago) {}
+                    }
+                }
+            }
 
             // Asegurar que matriculas tenga id_boleta
             if (Schema::hasTable('matriculas') && !Schema::hasColumn('matriculas', 'id_boleta')) {
@@ -1153,11 +1172,25 @@ class BoletaController extends Controller
 
             // Registrar pago inicial si aplica
             if ($pago_inicial > 0) {
+                $contableIni = $this->calcularDatosContablesPago(
+                    $pago_inicial,
+                    $pago_inicial_metodo,
+                    $request->input('pago_inicial_cuenta', 'BCR CEFI'),
+                    $request->input('pago_inicial_descripcion', $cobrar_matricula ? 'MATRÍCULA' : 'MENSUALIDAD'),
+                    $ref_input,
+                    $request->input('pago_inicial_comision')
+                );
                 Pago::create([
                     'boleta_id' => $boleta->id,
                     'monto' => $pago_inicial,
                     'metodo_pago' => $pago_inicial_metodo,
+                    'comprobante' => $contableIni['comprobante'],
+                    'cuenta_registro' => $contableIni['cuenta_registro'],
+                    'descripcion_pago' => $contableIni['descripcion_pago'],
+                    'comision_porcentaje' => $contableIni['comision_porcentaje'],
+                    'ingreso_neto' => $contableIni['ingreso_neto'],
                     'referencia' => $pago_inicial_referencia,
+                    'registrado_por' => auth()->id() ?? null,
                     'fecha_pago' => Carbon::now()
                 ]);
             }
@@ -1558,11 +1591,25 @@ class BoletaController extends Controller
 
             // Registrar pago inicial si aplica
             if ($pago_inicial > 0) {
+                $contableIni = $this->calcularDatosContablesPago(
+                    $pago_inicial,
+                    $pago_inicial_metodo,
+                    $request->input('pago_inicial_cuenta', 'BCR CEFI'),
+                    $request->input('pago_inicial_descripcion', $cobrar_matricula ? 'MATRÍCULA' : 'MENSUALIDAD'),
+                    $ref_input,
+                    $request->input('pago_inicial_comision')
+                );
                 Pago::create([
                     'boleta_id' => $boleta->id,
                     'monto' => $pago_inicial,
                     'metodo_pago' => $pago_inicial_metodo,
+                    'comprobante' => $contableIni['comprobante'],
+                    'cuenta_registro' => $contableIni['cuenta_registro'],
+                    'descripcion_pago' => $contableIni['descripcion_pago'],
+                    'comision_porcentaje' => $contableIni['comision_porcentaje'],
+                    'ingreso_neto' => $contableIni['ingreso_neto'],
                     'referencia' => $pago_inicial_referencia,
+                    'registrado_por' => auth()->id() ?? null,
                     'fecha_pago' => Carbon::now()
                 ]);
             }
@@ -1767,11 +1814,25 @@ class BoletaController extends Controller
             }
 
             // Registrar en tabla pagos
+            $contablePago = $this->calcularDatosContablesPago(
+                $monto_pago,
+                $metodo,
+                $request->input('cuenta_registro', 'BCR CEFI'),
+                $request->input('descripcion_pago', 'MENSUALIDAD'),
+                $referencia_input,
+                $request->input('comision_porcentaje')
+            );
             Pago::create([
                 'boleta_id' => $id,
                 'monto' => $monto_pago,
                 'metodo_pago' => $metodo,
+                'comprobante' => $contablePago['comprobante'],
+                'cuenta_registro' => $contablePago['cuenta_registro'],
+                'descripcion_pago' => $contablePago['descripcion_pago'],
+                'comision_porcentaje' => $contablePago['comision_porcentaje'],
+                'ingreso_neto' => $contablePago['ingreso_neto'],
                 'referencia' => $referencia,
+                'registrado_por' => auth()->id() ?? null,
                 'fecha_pago' => Carbon::now()
             ]);
 
@@ -3029,5 +3090,321 @@ class BoletaController extends Controller
         }
         $html .= '</ul></div>';
         return $html;
+    }
+
+    /**
+     * Calcula comisión de datáfono, ingreso neto, cuenta y comprobante limpio para un pago.
+     */
+    protected function calcularDatosContablesPago(
+        float $monto,
+        string $metodo,
+        ?string $cuenta = 'BCR CEFI',
+        ?string $descripcion = 'MENSUALIDAD',
+        ?string $comprobanteRaw = '',
+        $comisionRaw = null
+    ): array {
+        $esTarjeta = stripos($metodo, 'tarjeta') !== false;
+        if ($comisionRaw !== null && $comisionRaw !== '') {
+            $comisionPct = max(0.0, min(100.0, floatval($comisionRaw)));
+        } else {
+            $comisionPct = $esTarjeta ? 4.90 : 0.00;
+        }
+
+        $ingresoNeto = round($monto * (1.0 - ($comisionPct / 100.0)), 2);
+
+        $compLimpio = trim((string) $comprobanteRaw);
+        if ($compLimpio === '') {
+            if (stripos($metodo, 'efectivo') !== false) {
+                $compLimpio = 'EFECTIVO';
+            } elseif ($esTarjeta) {
+                $compLimpio = 'TARJETA';
+            } else {
+                $compLimpio = mb_strtoupper(trim($metodo), 'UTF-8');
+            }
+        }
+
+        $cuentaLimpia = trim((string) $cuenta);
+        if ($cuentaLimpia === '') {
+            $cuentaLimpia = stripos($metodo, 'efectivo') !== false ? 'BCR CEFI' : 'BCR CEFI';
+        }
+
+        $descLimpia = mb_strtoupper(trim((string) $descripcion) ?: 'MENSUALIDAD', 'UTF-8');
+
+        return [
+            'comprobante' => $compLimpio,
+            'cuenta_registro' => $cuentaLimpia,
+            'descripcion_pago' => $descLimpia,
+            'comision_porcentaje' => $comisionPct,
+            'ingreso_neto' => $ingresoNeto,
+        ];
+    }
+
+    /**
+     * Construye las filas, totales y resúmenes seccionados del Reporte Semanal Contable (Modelo Excel CEFI).
+     */
+    protected function construirDatosReporteSemanal(Request $request): array
+    {
+        self::ensureBoletasColumns();
+
+        $rango = $request->input('rango', 'semana_actual');
+        if ($request->filled('fecha_desde') || $request->filled('fecha_hasta')) {
+            $fechaDesde = $request->filled('fecha_desde') ? Carbon::parse($request->fecha_desde)->startOfDay() : null;
+            $fechaHasta = $request->filled('fecha_hasta') ? Carbon::parse($request->fecha_hasta)->endOfDay() : null;
+        } else {
+            if ($rango === 'semana_anterior') {
+                $fechaDesde = Carbon::now()->subWeek()->startOfWeek(Carbon::MONDAY)->startOfDay();
+                $fechaHasta = Carbon::now()->subWeek()->endOfWeek(Carbon::SUNDAY)->endOfDay();
+            } elseif ($rango === 'mes_actual') {
+                $fechaDesde = Carbon::now()->startOfMonth()->startOfDay();
+                $fechaHasta = Carbon::now()->endOfMonth()->endOfDay();
+            } elseif ($rango === 'todo') {
+                $fechaDesde = null;
+                $fechaHasta = null;
+            } else {
+                $fechaDesde = Carbon::now()->startOfWeek(Carbon::MONDAY)->startOfDay();
+                $fechaHasta = Carbon::now()->endOfWeek(Carbon::SUNDAY)->endOfDay();
+            }
+        }
+
+        $fondoFiltro = trim((string) $request->input('fondo', ''));
+        $cuentaFiltro = trim((string) $request->input('cuenta', ''));
+        $metodoFiltro = trim((string) $request->input('metodo', ''));
+
+        $query = Pago::with(['boleta.estudiante'])
+            ->whereHas('boleta', function ($qb) use ($fondoFiltro) {
+                $qb->where('estado', '!=', 'anulada');
+                if ($fondoFiltro !== '') {
+                    if ($fondoFiltro === 'SIN ASIGNAR') {
+                        $qb->where(function ($q2) {
+                            $q2->whereNull('rubro_ingreso')->orWhere('rubro_ingreso', '');
+                        });
+                    } else {
+                        $qb->whereRaw('LOWER(TRIM(COALESCE(rubro_ingreso, ""))) = ?', [mb_strtolower($fondoFiltro, 'UTF-8')]);
+                    }
+                }
+            });
+
+        if ($fechaDesde) {
+            $query->where('fecha_pago', '>=', $fechaDesde);
+        }
+        if ($fechaHasta) {
+            $query->where('fecha_pago', '<=', $fechaHasta);
+        }
+        if ($cuentaFiltro !== '') {
+            $query->whereRaw('LOWER(TRIM(COALESCE(cuenta_registro, "BCR CEFI"))) = ?', [mb_strtolower($cuentaFiltro, 'UTF-8')]);
+        }
+        if ($metodoFiltro !== '') {
+            $query->where('metodo_pago', 'like', "%{$metodoFiltro}%");
+        }
+
+        $pagos = $query->orderBy('fecha_pago', 'asc')->orderBy('id', 'asc')->get();
+
+        // Pre-cargar programas y cursos por boleta
+        $boletaIds = $pagos->pluck('boleta_id')->filter()->unique()->values()->all();
+        $cursosPorBoleta = [];
+        if (!empty($boletaIds)) {
+            $rowsMat = DB::table('matriculas as m')
+                ->join('cursos_activos as ca', 'm.id_curso_activo', '=', 'ca.id_curso_activo')
+                ->join('plan_estudios as pe', 'ca.id_plan', '=', 'pe.id_plan')
+                ->leftJoin('programas as p', 'pe.id_programa', '=', 'p.id_programa')
+                ->whereIn('m.id_boleta', $boletaIds)
+                ->select('m.id_boleta', 'pe.codigo', 'pe.materia', 'p.nombre_programa')
+                ->get();
+
+            foreach ($rowsMat as $rm) {
+                $cursosPorBoleta[$rm->id_boleta][] = $rm;
+            }
+        }
+
+        $mesesEs = [
+            1 => 'ENERO', 2 => 'FEBRERO', 3 => 'MARZO', 4 => 'ABRIL',
+            5 => 'MAYO', 6 => 'JUNIO', 7 => 'JULIO', 8 => 'AGOSTO',
+            9 => 'SEPTIEMBRE', 10 => 'OCTUBRE', 11 => 'NOVIEMBRE', 12 => 'DICIEMBRE'
+        ];
+
+        $filas = [];
+        $totalBruto = 0.0;
+        $totalComision = 0.0;
+        $totalNeto = 0.0;
+
+        $resumenFondos = [
+            'PRESENCIAL' => ['cantidad' => 0, 'bruto' => 0.0, 'comision' => 0.0, 'neto' => 0.0],
+            'VIRTUAL' => ['cantidad' => 0, 'bruto' => 0.0, 'comision' => 0.0, 'neto' => 0.0],
+            'DIPLOMADO' => ['cantidad' => 0, 'bruto' => 0.0, 'comision' => 0.0, 'neto' => 0.0],
+            'VIAJES' => ['cantidad' => 0, 'bruto' => 0.0, 'comision' => 0.0, 'neto' => 0.0],
+            'SIN ASIGNAR' => ['cantidad' => 0, 'bruto' => 0.0, 'comision' => 0.0, 'neto' => 0.0],
+        ];
+        $resumenCuentas = [];
+
+        foreach ($pagos as $pago) {
+            $boleta = $pago->boleta;
+            if (!$boleta) {
+                continue;
+            }
+            $est = $boleta->estudiante;
+            $fecha = $pago->fecha_pago ? Carbon::parse($pago->fecha_pago) : ($boleta->fecha_creacion ? Carbon::parse($boleta->fecha_creacion) : Carbon::now());
+
+            $cursosBol = $cursosPorBoleta[$boleta->id] ?? [];
+            $programasArr = [];
+            $codigosArr = [];
+            $materiasArr = [];
+            foreach ($cursosBol as $cb) {
+                if (!empty($cb->nombre_programa)) {
+                    $programasArr[] = mb_strtoupper(trim($cb->nombre_programa), 'UTF-8');
+                }
+                if (!empty($cb->codigo)) {
+                    $codigosArr[] = trim($cb->codigo);
+                }
+                if (!empty($cb->materia)) {
+                    $materiasArr[] = trim($cb->materia);
+                }
+            }
+            $programasArr = array_values(array_unique($programasArr));
+
+            if (empty($programasArr) && !empty($boleta->otros_rubros_json)) {
+                $otrosArr = json_decode($boleta->otros_rubros_json, true);
+                if (is_array($otrosArr)) {
+                    foreach ($otrosArr as $or) {
+                        if (!empty($or['nombre'])) {
+                            $programasArr[] = mb_strtoupper(trim($or['nombre']), 'UTF-8');
+                            $materiasArr[] = trim($or['nombre']);
+                        }
+                    }
+                }
+            }
+
+            $programaTxt = !empty($programasArr) ? implode(' / ', array_unique($programasArr)) : 'GENERAL CEFI';
+            $nombreEst = $est
+                ? mb_strtoupper(trim(($est->apellidos ?? '') . ' ' . ($est->nombre ?? '')), 'UTF-8')
+                : 'ESTUDIANTE N/D';
+
+            $metodoRaw = (string) ($pago->metodo_pago ?? 'Efectivo');
+            $esTarjeta = stripos($metodoRaw, 'tarjeta') !== false;
+
+            $bruto = round(floatval($pago->monto), 2);
+            if ($pago->ingreso_neto !== null) {
+                $comisionPct = floatval($pago->comision_porcentaje ?? 0);
+                $neto = round(floatval($pago->ingreso_neto), 2);
+            } else {
+                $comisionPct = $esTarjeta ? 4.90 : 0.00;
+                $neto = round($bruto * (1.0 - ($comisionPct / 100.0)), 2);
+            }
+            $comisionMonto = max(0.0, round($bruto - $neto, 2));
+
+            $refClean = trim((string) preg_replace('/\s*\(Cobrado por:[^)]*\)/i', '', (string) ($pago->referencia ?? '')));
+            if (stripos($refClean, 'Cobrado por:') === 0) {
+                $refClean = '';
+            }
+
+            $comprobanteTxt = trim((string) ($pago->comprobante ?? ''));
+            if ($comprobanteTxt === '') {
+                if ($refClean !== '' && (stripos($metodoRaw, 'sinpe') !== false || stripos($metodoRaw, 'transferencia') !== false || stripos($metodoRaw, 'dep') !== false)) {
+                    $comprobanteTxt = $refClean;
+                } elseif (stripos($metodoRaw, 'efectivo') !== false) {
+                    $comprobanteTxt = 'EFECTIVO';
+                } elseif ($esTarjeta) {
+                    $comprobanteTxt = 'TARJETA';
+                } else {
+                    $comprobanteTxt = mb_strtoupper($metodoRaw, 'UTF-8');
+                }
+            }
+
+            $cuentaTxt = mb_strtoupper(trim((string) ($pago->cuenta_registro ?: 'BCR CEFI')), 'UTF-8');
+            $fondoRaw = mb_strtoupper(trim((string) ($boleta->rubro_ingreso ?: 'SIN ASIGNAR')), 'UTF-8');
+            if ($fondoRaw === 'DIPLOMADOS') {
+                $fondoRaw = 'DIPLOMADO';
+            }
+
+            $descPago = trim((string) ($pago->descripcion_pago ?? ''));
+            if ($descPago === '') {
+                $descPago = ($boleta->cobrar_matricula && abs($bruto - floatval($boleta->pago_inicial ?? 0)) < 0.05)
+                    ? 'MATRÍCULA'
+                    : 'MENSUALIDAD';
+            }
+
+            $referenciaFinal = $refClean !== ''
+                ? mb_strtoupper($refClean, 'UTF-8')
+                : ($descPago . ' DE ' . $programaTxt);
+
+            $filas[] = [
+                'wk' => 'WK ' . $fecha->isoWeek(),
+                'fecha' => $fecha->format('d/m/Y'),
+                'mes_actual' => ($mesesEs[(int) $fecha->month] ?? '') . ' ' . $fecha->year,
+                'descripcion_pago' => mb_strtoupper($descPago, 'UTF-8'),
+                'programa' => $programaTxt,
+                'registro_antiguo' => $est->cedula ?? '',
+                'nombre' => $nombreEst,
+                'boleta' => $boleta->numero_boleta ?: ('B-' . str_pad((string) $boleta->id, 6, '0', STR_PAD_LEFT)),
+                'comprobante' => $comprobanteTxt,
+                'cuenta_registro' => $cuentaTxt,
+                'fondo' => $fondoRaw,
+                'ingreso_bruto' => $bruto,
+                'comision_pct' => $comisionPct,
+                'comision_monto' => $comisionMonto,
+                'ingreso_neto' => $neto,
+                'referencia' => $referenciaFinal,
+                'codigos' => implode(', ', array_unique($codigosArr)),
+                'materias' => implode(', ', array_unique($materiasArr)),
+            ];
+
+            $totalBruto += $bruto;
+            $totalComision += $comisionMonto;
+            $totalNeto += $neto;
+
+            $fKey = isset($resumenFondos[$fondoRaw]) ? $fondoRaw : 'SIN ASIGNAR';
+            $resumenFondos[$fKey]['cantidad']++;
+            $resumenFondos[$fKey]['bruto'] += $bruto;
+            $resumenFondos[$fKey]['comision'] += $comisionMonto;
+            $resumenFondos[$fKey]['neto'] += $neto;
+
+            if (!isset($resumenCuentas[$cuentaTxt])) {
+                $resumenCuentas[$cuentaTxt] = ['cantidad' => 0, 'bruto' => 0.0, 'comision' => 0.0, 'neto' => 0.0];
+            }
+            $resumenCuentas[$cuentaTxt]['cantidad']++;
+            $resumenCuentas[$cuentaTxt]['bruto'] += $bruto;
+            $resumenCuentas[$cuentaTxt]['comision'] += $comisionMonto;
+            $resumenCuentas[$cuentaTxt]['neto'] += $neto;
+        }
+
+        return [
+            'filas' => $filas,
+            'total_bruto' => round($totalBruto, 2),
+            'total_comision' => round($totalComision, 2),
+            'total_neto' => round($totalNeto, 2),
+            'resumen_fondos' => $resumenFondos,
+            'resumen_cuentas' => $resumenCuentas,
+            'fecha_desde' => $fechaDesde ? $fechaDesde->format('Y-m-d') : '',
+            'fecha_hasta' => $fechaHasta ? $fechaHasta->format('Y-m-d') : '',
+            'rango' => $rango,
+            'fondo_filtro' => $fondoFiltro,
+            'cuenta_filtro' => $cuentaFiltro,
+            'metodo_filtro' => $metodoFiltro,
+        ];
+    }
+
+    /**
+     * Vista del Reporte Semanal Contable y Financiero (Modelo CEFI).
+     */
+    public function reporteSemanal(Request $request)
+    {
+        $datos = $this->construirDatosReporteSemanal($request);
+        return view('boletas.reporte_semanal', $datos);
+    }
+
+    /**
+     * Exporta el Reporte Semanal Contable a Excel (.xls) con los colores, columnas y formato oficial de CEFI.
+     */
+    public function exportarReporteSemanalExcel(Request $request)
+    {
+        $datos = $this->construirDatosReporteSemanal($request);
+        $fileName = 'Reporte_Semanal_Contable_CEFI_' . date('Y_m_d_His') . '.xls';
+
+        $html = view('boletas.reporte_semanal_excel', $datos)->render();
+
+        return response("\xEF\xBB\xBF" . $html, 200, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+            'Cache-Control' => 'max-age=0',
+        ]);
     }
 }

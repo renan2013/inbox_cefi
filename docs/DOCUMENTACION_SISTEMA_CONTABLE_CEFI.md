@@ -194,6 +194,13 @@ Cuando se detecta un error después de emitida la boleta (curso incorrecto, curs
 * Muestra KPIs globales: cantidad de deudores, capital vencido, interés moratorio total y deuda total exigible.
 * Permite **ajustar manualmente el interés** por cuota o enviar **alertas de cobro por Correo Electrónico o WhatsApp**.
 
+### 9.3. Reporte Semanal Contable y Financiero — Modelo Excel CEFI (`GET /boletas/reporte-semanal`)
+* Genera en pantalla y exporta directamente a **Excel oficial (`.xls`)** (`GET /boletas/reporte-semanal/excel`) el libro contable con las **16 columnas institucionales de CEFI**:
+  `WK`, `FECHA`, `MES ACTUAL`, `DESCRIPCIÓN DEL PAGO`, `PROGRAMA`, `REGISTRO ANTIGUO`, `NOMBRE`, `BOLETA`, `COMPROBANTE`, `CUENTA DE REGISTRO`, `PERTENECE VIRTUAL/PRESENCIAL`, `INGRESO BRUTO`, `COMISIÓN DE DATÁFONO`, `INGRESO NETO`, `REFERENCIA` y `CURSO / MATERIA`.
+* **Cuenta de Registro Bancaria:** cada pago permite registrar la cuenta destino (`BCR CEFI`, `BN CEFI`, `BAC CEFI`, `CAJA EFECTIVO`).
+* **Comisión de Datáfono e Ingreso Neto:** cuando el método de pago es **Tarjeta**, el sistema sugiere automáticamente la comisión de datáfono de **`4.90%`** (editable por el cajero) y calcula $\text{Ingreso Neto} = \text{Ingreso Bruto} \times (1 - \text{Comisión}\%)$; para Efectivo y SINPE/Transferencia aplica `0%`.
+* Incluye cuadros de **subtotales seccionados por Fondo** (`PRESENCIAL`, `VIRTUAL`, `DIPLOMADOS`, `VIAJES`) y **por Cuenta Bancaria**.
+
 ---
 
 ## 10. Integración Automática con Expediente Digital y Notificaciones

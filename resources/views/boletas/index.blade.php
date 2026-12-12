@@ -273,6 +273,9 @@
                 <p class="text-white-50 mb-0">Visualiza, consulta y descarga los comprobantes y facturas de matrícula de los estudiantes.</p>
             </div>
             <div class="d-flex gap-2 flex-wrap">
+                <a href="{{ route('boletas.reporte_semanal') }}" class="btn btn-outline-success rounded-3 px-3 fw-bold d-inline-flex align-items-center">
+                    <i class="bi bi-file-earmark-spreadsheet-fill me-2"></i> Reporte Semanal (Excel)
+                </a>
                 <a href="{{ route('boletas.generar') }}" class="btn btn-search">
                     <i class="bi bi-plus-circle me-1"></i> Generar Nueva Boleta
                 </a>
@@ -680,19 +683,47 @@
                             <input type="number" step="0.01" min="0.01" id="pago_monto" class="form-control form-control-custom" required>
                         </div>
 
-                        <div class="mb-3">
-                            <label class="form-label text-white-50 fw-semibold">Método de Pago</label>
-                            <select id="pago_metodo" class="form-select form-control-custom">
-                                <option value="Transferencia / SINPE">Transferencia / SINPE Móvil</option>
-                                <option value="Tarjeta de Débito/Crédito">Tarjeta de Débito / Crédito</option>
-                                <option value="Efectivo">Efectivo</option>
-                                <option value="Depósito Bancario">Depósito Bancario</option>
-                                <option value="Otro">Otro</option>
-                            </select>
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label text-white-50 fw-semibold">Método de Pago</label>
+                                <select id="pago_metodo" class="form-select form-control-custom">
+                                    <option value="Transferencia / SINPE">Transferencia / SINPE Móvil</option>
+                                    <option value="Tarjeta de Débito/Crédito">Tarjeta de Débito / Crédito</option>
+                                    <option value="Efectivo">Efectivo</option>
+                                    <option value="Depósito Bancario">Depósito Bancario</option>
+                                    <option value="Otro">Otro</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-white-50 fw-semibold">Cuenta de Registro</label>
+                                <select id="pago_cuenta_registro" class="form-select form-control-custom">
+                                    <option value="BCR CEFI">BCR CEFI</option>
+                                    <option value="BN CEFI">BN CEFI</option>
+                                    <option value="BAC CEFI">BAC CEFI</option>
+                                    <option value="CAJA EFECTIVO">CAJA EFECTIVO</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-7">
+                                <label class="form-label text-white-50 fw-semibold">Descripción Contable</label>
+                                <select id="pago_descripcion" class="form-select form-control-custom">
+                                    <option value="MENSUALIDAD">MENSUALIDAD</option>
+                                    <option value="ABONO DE MENSUALIDAD">ABONO DE MENSUALIDAD</option>
+                                    <option value="SALDO DE MENSUALIDAD">SALDO DE MENSUALIDAD</option>
+                                    <option value="MATRÍCULA">MATRÍCULA</option>
+                                    <option value="OTRO RUBRO">OTRO RUBRO</option>
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label text-white-50 fw-semibold">Comisión Datáfono (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" id="pago_comision" class="form-control form-control-custom" value="0">
+                            </div>
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label text-white-50 fw-semibold">Comprobante / Referencia</label>
+                            <label class="form-label text-white-50 fw-semibold">Comprobante / Referencia (Ej: SP-86794293)</label>
                             <input type="text" id="pago_referencia" class="form-control form-control-custom" placeholder="# Comprobante o Detalle">
                         </div>
 
@@ -777,11 +808,22 @@
                 });
             });
 
+            document.getElementById('pago_metodo')?.addEventListener('change', function() {
+                const esTarjeta = this.value.toLowerCase().includes('tarjeta');
+                const inpCom = document.getElementById('pago_comision');
+                if (inpCom) {
+                    inpCom.value = esTarjeta ? '4.90' : '0';
+                }
+            });
+
             document.getElementById('formPago')?.addEventListener('submit', async function(e) {
                 e.preventDefault();
                 const id = document.getElementById('pago_boleta_id').value;
                 const monto = document.getElementById('pago_monto').value;
                 const metodo = document.getElementById('pago_metodo').value;
+                const cuenta_registro = document.getElementById('pago_cuenta_registro')?.value || 'BCR CEFI';
+                const descripcion_pago = document.getElementById('pago_descripcion')?.value || 'MENSUALIDAD';
+                const comision_porcentaje = document.getElementById('pago_comision')?.value || 0;
                 const referencia = document.getElementById('pago_referencia').value;
                 const condonar = document.getElementById('pago_condonar').checked;
 
@@ -802,6 +844,9 @@
                         body: JSON.stringify({
                             monto: monto,
                             metodo: metodo,
+                            cuenta_registro: cuenta_registro,
+                            descripcion_pago: descripcion_pago,
+                            comision_porcentaje: comision_porcentaje,
                             referencia: referencia,
                             condonar_interes: condonar
                         })

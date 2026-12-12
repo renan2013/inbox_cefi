@@ -666,6 +666,7 @@
                             @module('item.morosidad')
                             <li><a class="dropdown-item dropdown-item-custom" href="{{ route('boletas.morosidad') }}"><i class="bi bi-exclamation-triangle"></i> Control de Morosidad</a></li>
                             @endmodule
+                            <li><a class="dropdown-item dropdown-item-custom fw-semibold" href="{{ route('boletas.reporte_semanal') }}"><i class="bi bi-file-earmark-spreadsheet text-success"></i> Reporte Semanal (Excel)</a></li>
                             @endmodule
 
                             @module('item.repositorio_actas')
