@@ -482,11 +482,11 @@
                 </div>
             </div>
 
-            <!-- Estudiantes / Miembros -->
+            <!-- Estudiantes -->
             <div class="col-sm-6 col-lg-3">
                 <div class="kpi-card d-flex justify-content-between align-items-center" id="kpi-estudiantes" onclick="filtrarPorKpi('3')" title="Filtrar Estudiantes">
                     <div>
-                        <div class="kpi-lbl text-info">Estudiantes / Miembros</div>
+                        <div class="kpi-lbl text-info">Estudiantes</div>
                         <div class="kpi-val text-info">{{ $kpis['estudiantes'] ?? 0 }}</div>
                     </div>
                     <div class="kpi-icon-box" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8;">
