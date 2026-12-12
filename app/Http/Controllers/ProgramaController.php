@@ -247,9 +247,6 @@ class ProgramaController extends Controller
 
         $programa = Programa::create($data);
 
-        // Guardar cursos del Plan de Estudios si se agregaron en el formulario
-        $this->sincronizarPlanEstudios($request, $programa);
-
         return redirect()->route('programas.index')->with('success', 'Programa académico registrado exitosamente con el formato institucional CEFI.');
     }
 
@@ -408,9 +405,6 @@ class ProgramaController extends Controller
         }
 
         $programa->update($data);
-
-        // Sincronizar cursos del Plan de Estudios
-        $this->sincronizarPlanEstudios($request, $programa);
 
         return redirect()->route('programas.index')->with('success', 'Programa académico actualizado exitosamente.');
     }

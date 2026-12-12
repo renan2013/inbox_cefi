@@ -389,70 +389,48 @@
                         <textarea name="duracion_plan_estudios" id="duracion_plan_estudios" class="form-control form-control-custom w-100" rows="2" placeholder="Si se deja vacío, repite automáticamente la Duración y Modalidad del encabezado (Ej: Duración: {{ rtrim($programa->duracion ?? '12 meses', '.') }} - Modalidad: {{ rtrim($programa->modalidad ?? 'Presencial', '.') }})">{{ old('duracion_plan_estudios', $durPlanEdit) }}</textarea>
                     </div>
 
-                    <!-- Constructor dinámico de cursos del Plan de Estudios -->
+                    <!-- Tabla de solo lectura de cursos del Plan de Estudios (desde Base de Datos) -->
                     <div class="plan-card mb-4">
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                             <div>
-                                <h6 class="fw-bold text-white mb-0"><i class="bi bi-table me-2 text-success"></i>Cursos del Plan de Estudios ({{ $programa->planesEstudio->count() }})</h6>
-                                <small class="text-white-50">Gestione las materias de la tabla del Plan de Estudios (Código, Nombre del Curso, Duración y Requisito).</small>
+                                <h6 class="fw-bold text-white mb-0"><i class="bi bi-table me-2 text-success"></i>Cursos del Plan de Estudios ({{ $programa->planesEstudio->count() }}) <span class="badge bg-secondary ms-1">Solo Lectura</span></h6>
+                                <small class="text-white-50">Listado cargado directamente desde la base de datos según los cursos registrados en este programa.</small>
                             </div>
-                            <button type="button" id="btnAgregarCursoPlan" class="btn btn-sm btn-outline-success rounded-pill px-3">
-                                <i class="bi bi-plus-circle me-1"></i> Agregar Curso al Plan
-                            </button>
+                            <a href="{{ route('cursos.index') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                                <i class="bi bi-box-arrow-up-right me-1"></i> Ir a Gestionar Cursos
+                            </a>
                         </div>
 
                         <div class="table-responsive">
-                            <table class="table table-borderless table-plan mb-0" id="tablaPlanEstudios">
+                            <table class="table table-borderless table-plan mb-0">
                                 <thead>
                                     <tr>
-                                        <th style="width: 18%;">Código</th>
-                                        <th style="width: 42%;">Nombre del Curso</th>
+                                        <th style="width: 20%;">Código</th>
+                                        <th style="width: 46%;">Nombre del Curso</th>
                                         <th style="width: 18%;">Duración</th>
                                         <th style="width: 16%;">Requisito</th>
-                                        <th style="width: 6%;" class="text-end">Quitar</th>
                                     </tr>
                                 </thead>
-                                <tbody id="tbodyPlanEstudios">
+                                <tbody>
                                     @forelse ($programa->planesEstudio as $pe)
                                         <tr>
                                             <td>
-                                                <input type="hidden" name="plan_id[]" value="{{ $pe->id_plan }}">
-                                                <input type="text" name="plan_codigo[]" class="form-control form-control-custom form-control-sm" value="{{ $pe->codigo }}" placeholder="Ej: TDG-IA01">
+                                                <input type="text" class="form-control form-control-custom form-control-sm" value="{{ $pe->codigo }}" readonly disabled>
                                             </td>
                                             <td>
-                                                <input type="text" name="plan_materia[]" class="form-control form-control-custom form-control-sm" value="{{ $pe->materia }}" placeholder="Nombre del Curso">
+                                                <input type="text" class="form-control form-control-custom form-control-sm" value="{{ $pe->materia }}" readonly disabled>
                                             </td>
                                             <td>
-                                                <input type="text" name="plan_duracion[]" class="form-control form-control-custom form-control-sm" value="{{ $pe->duracion ?? '8 semanas' }}" placeholder="Ej: 8 semanas">
+                                                <input type="text" class="form-control form-control-custom form-control-sm" value="{{ $pe->duracion ?? '8 semanas' }}" readonly disabled>
                                             </td>
                                             <td>
-                                                <input type="text" name="plan_requisito[]" class="form-control form-control-custom form-control-sm" value="{{ $pe->requisitos ?? 'N/A' }}" placeholder="Ej: N/A">
-                                            </td>
-                                            <td class="text-end">
-                                                <button type="button" class="btn btn-sm btn-outline-danger btn-quitar-fila-plan" data-id-plan="{{ $pe->id_plan }}" title="Quitar curso">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
+                                                <input type="text" class="form-control form-control-custom form-control-sm" value="{{ $pe->requisitos ?? 'N/A' }}" readonly disabled>
                                             </td>
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td>
-                                                <input type="hidden" name="plan_id[]" value="">
-                                                <input type="text" name="plan_codigo[]" class="form-control form-control-custom form-control-sm" placeholder="Ej: TDG-IA01">
-                                            </td>
-                                            <td>
-                                                <input type="text" name="plan_materia[]" class="form-control form-control-custom form-control-sm" placeholder="Ej: Diseño Fotográfico Básico">
-                                            </td>
-                                            <td>
-                                                <input type="text" name="plan_duracion[]" class="form-control form-control-custom form-control-sm" placeholder="Ej: 8 semanas" value="8 semanas">
-                                            </td>
-                                            <td>
-                                                <input type="text" name="plan_requisito[]" class="form-control form-control-custom form-control-sm" placeholder="Ej: N/A" value="N/A">
-                                            </td>
-                                            <td class="text-end">
-                                                <button type="button" class="btn btn-sm btn-outline-danger btn-quitar-fila-plan" title="Quitar fila">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
+                                            <td colspan="4" class="text-center py-3 text-muted small fst-italic">
+                                                <i class="bi bi-info-circle me-1"></i> Aún no hay cursos asociados a este programa en la base de datos. Agréguelos desde el módulo de <strong>Cursos</strong>.
                                             </td>
                                         </tr>
                                     @endforelse
