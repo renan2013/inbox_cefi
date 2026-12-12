@@ -561,6 +561,7 @@
                     $archTituloUniv = $exp?->archivos?->firstWhere('tipo_documento', 'titulo_universitario');
                     $archNotas = $exp?->archivos?->firstWhere('tipo_documento', 'certificacion_notas');
                     $archFoto = $exp?->archivos?->firstWhere('tipo_documento', 'fotografia');
+                    $archDocumentoIns = $exp?->archivos?->where('tipo_documento', 'documento_ins')->sortByDesc('id_archivo')->first();
                 @endphp
 
                 <h4 class="data-form-header fw-bold mb-4" id="data-form-header">
@@ -948,7 +949,70 @@
                                 </div>
                             </div>
 
-                            <!-- Documento 6: Archivos y Documentación Adicional -->
+                            <!-- Documento 6: Documento PDF del INS (Vigencia Anual) -->
+                            @php
+                                $insEmisionVal = old('fecha_emision_ins', ($archDocumentoIns && $archDocumentoIns->fecha_emision) ? $archDocumentoIns->fecha_emision->format('Y-m-d') : '');
+                                $insVencVal = old('fecha_vencimiento_ins', ($archDocumentoIns && $archDocumentoIns->fecha_vencimiento) ? $archDocumentoIns->fecha_vencimiento->format('Y-m-d') : '');
+                                $insVencidoForm = ($archDocumentoIns && $archDocumentoIns->fecha_vencimiento)
+                                    ? $archDocumentoIns->fecha_vencimiento->lt(\Carbon\Carbon::today())
+                                    : false;
+                            @endphp
+                            <div class="col-xl-6">
+                                <div class="doc-upload-box">
+                                    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <i class="bi bi-shield-fill-check text-success fs-4"></i>
+                                            <div>
+                                                <div class="doc-upload-title">Documento PDF del INS (Vigencia 1 Año)</div>
+                                                <div class="doc-upload-desc">Póliza estudiantil o comprobante del INS con control anual</div>
+                                            </div>
+                                        </div>
+                                        <div id="ins-semaforo-container">
+                                            @if(isset($archDocumentoIns) && $archDocumentoIns && $insVencidoForm)
+                                                <span class="btn btn-danger btn-sm rounded-pill px-3 fw-bold pe-none d-inline-flex align-items-center gap-2">
+                                                    <span style="width: 10px; height: 10px; border-radius: 50%; background: #fecaca; box-shadow: 0 0 8px #ef4444; display: inline-block;"></span>
+                                                    Documento Vencido
+                                                </span>
+                                            @elseif(isset($archDocumentoIns) && $archDocumentoIns)
+                                                <span class="btn btn-success btn-sm rounded-pill px-3 fw-bold pe-none d-inline-flex align-items-center gap-2">
+                                                    <span style="width: 10px; height: 10px; border-radius: 50%; background: #bbf7d0; box-shadow: 0 0 8px #22c55e; display: inline-block;"></span>
+                                                    Activo
+                                                </span>
+                                            @else
+                                                <span class="badge bg-secondary rounded-pill px-3 py-2">Sin Documento</span>
+                                            @endif
+                                        </div>
+                                    </div>
+                                    <div class="mt-3">
+                                        <label class="form-label-custom mb-1">Adjuntar Documento del INS (Solo PDF)</label>
+                                        <input type="file" name="archivo_documento_ins" id="archivo_documento_ins" class="form-control form-control-custom w-100" accept=".pdf,application/pdf">
+                                    </div>
+                                    <div class="row g-2 mt-2">
+                                        <div class="col-md-6">
+                                            <label class="form-label-custom mb-1">Fecha de Emisión</label>
+                                            <input type="date" name="fecha_emision_ins" id="fecha_emision_ins" value="{{ $insEmisionVal }}" class="form-control form-control-custom w-100">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label-custom mb-1">Fecha de Vencimiento (1 Año)</label>
+                                            <input type="date" name="fecha_vencimiento_ins" id="fecha_vencimiento_ins" value="{{ $insVencVal }}" class="form-control form-control-custom w-100">
+                                        </div>
+                                    </div>
+                                    @if(isset($archDocumentoIns) && $archDocumentoIns)
+                                        @php $resInsDoc = \App\Services\ExpedienteStorageService::resolveFilePath($archDocumentoIns->nombre_servidor); @endphp
+                                        <div class="mt-2 doc-existing-badge d-flex align-items-center gap-2">
+                                            <i class="bi {{ $insVencidoForm ? 'bi-exclamation-circle-fill text-danger' : 'bi-check-circle-fill text-success' }}"></i>
+                                            <span class="text-truncate">
+                                                En bóveda: <a href="{{ $resInsDoc['web_url'] }}" target="_blank" class="doc-existing-link">{{ $archDocumentoIns->nombre_original }}</a>
+                                                @if($archDocumentoIns->fecha_vencimiento)
+                                                    ({{ $insVencidoForm ? 'Venció' : 'Vence' }}: {{ $archDocumentoIns->fecha_vencimiento->format('d/m/Y') }})
+                                                @endif
+                                            </span>
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+
+                            <!-- Documento 7: Archivos y Documentación Adicional -->
                             <div class="col-xl-6">
                                 <div class="doc-upload-box">
                                     <div class="d-flex justify-content-between align-items-center mb-2">
@@ -1047,9 +1111,8 @@
                             `);
 
                             btn.on('click', function() {
-                                if (user.has_expediente && user.estado_expediente === 'Aprobado') {
-                                    Swal.fire('Información', 'Este estudiante ya cuenta con un expediente aprobado.', 'info');
-                                    container.hide();
+                                if (user.has_expediente) {
+                                    window.location.href = `{{ route('expedientes.create') }}?id_usuario=${user.id}`;
                                     return;
                                 }
                                 selectUser(user.id, user.nombre + ' ' + (user.apellidos || ''), user.email);
@@ -1073,6 +1136,56 @@
             $('#reset-user-search').on('click', function() {
                 window.location.reload();
             });
+
+            // Control automático de vigencia anual (1 año) y semáforo para Documento PDF del INS
+            function addOneYearIns(dateStr) {
+                if (!dateStr) return '';
+                const parts = dateStr.split('-');
+                if (parts.length !== 3) return '';
+                return `${parseInt(parts[0], 10) + 1}-${parts[1]}-${parts[2]}`;
+            }
+
+            function actualizarSemaforoIns() {
+                const venc = $('#fecha_vencimiento_ins').val();
+                const tieneArchivoNuevo = $('#archivo_documento_ins')[0]?.files?.length > 0;
+                const teniaEnBoveda = {{ (isset($archDocumentoIns) && $archDocumentoIns) ? 'true' : 'false' }};
+                if (!venc && !tieneArchivoNuevo && !teniaEnBoveda) return;
+
+                const hoy = new Date().toISOString().split('T')[0];
+                if (venc && venc < hoy) {
+                    $('#ins-semaforo-container').html(`
+                        <span class="btn btn-danger btn-sm rounded-pill px-3 fw-bold pe-none d-inline-flex align-items-center gap-2">
+                            <span style="width: 10px; height: 10px; border-radius: 50%; background: #fecaca; box-shadow: 0 0 8px #ef4444; display: inline-block;"></span>
+                            Documento Vencido
+                        </span>
+                    `);
+                } else if (venc) {
+                    $('#ins-semaforo-container').html(`
+                        <span class="btn btn-success btn-sm rounded-pill px-3 fw-bold pe-none d-inline-flex align-items-center gap-2">
+                            <span style="width: 10px; height: 10px; border-radius: 50%; background: #bbf7d0; box-shadow: 0 0 8px #22c55e; display: inline-block;"></span>
+                            Activo
+                        </span>
+                    `);
+                }
+            }
+
+            $('#archivo_documento_ins').on('change', function() {
+                if (this.files && this.files.length > 0 && !$('#fecha_emision_ins').val()) {
+                    const hoy = new Date().toISOString().split('T')[0];
+                    $('#fecha_emision_ins').val(hoy);
+                    $('#fecha_vencimiento_ins').val(addOneYearIns(hoy));
+                }
+                actualizarSemaforoIns();
+            });
+
+            $('#fecha_emision_ins').on('change', function() {
+                if (this.value) {
+                    $('#fecha_vencimiento_ins').val(addOneYearIns(this.value));
+                    actualizarSemaforoIns();
+                }
+            });
+
+            $('#fecha_vencimiento_ins').on('change', actualizarSemaforoIns);
 
             // Alerta de confirmación de envío
             $('#expediente-form').on('submit', function(e) {

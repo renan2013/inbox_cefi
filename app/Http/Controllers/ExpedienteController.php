@@ -61,18 +61,34 @@ class ExpedienteController extends Controller
         }
 
         if (!empty($busqueda)) {
-            $query->where(function ($q) use ($busqueda) {
-                $q->where('grado_a_matricular', 'like', "%{$busqueda}%")
-                  ->orWhere('especialidad_deseada', 'like', "%{$busqueda}%")
-                  ->orWhere('cedula_residencia', 'like', "%{$busqueda}%")
-                  ->orWhere('pasaporte', 'like', "%{$busqueda}%")
-                  ->orWhereHas('usuario', function ($u) use ($busqueda) {
-                      $u->where('nombre', 'like', "%{$busqueda}%")
-                        ->orWhere('apellidos', 'like', "%{$busqueda}%")
-                        ->orWhere('email', 'like', "%{$busqueda}%")
-                        ->orWhere('cedula', 'like', "%{$busqueda}%");
-                  });
-            });
+            $terms = array_values(array_filter(preg_split('/\s+/', trim($busqueda))));
+            $normalize = static function (string $text): string {
+                return str_replace(
+                    ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'ü', 'Á', 'É', 'Í', 'Ó', 'Ú', 'Ñ', 'Ü'],
+                    ['a', 'e', 'i', 'o', 'u', 'n', 'u', 'a', 'e', 'i', 'o', 'u', 'n', 'u'],
+                    mb_strtolower($text, 'UTF-8')
+                );
+            };
+            $sqlNorm = static function (string $col): string {
+                return "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER({$col}),'á','a'),'é','e'),'í','i'),'ó','o'),'ú','u'),'ñ','n')";
+            };
+
+            foreach ($terms as $term) {
+                $tNorm = $normalize($term);
+                $like = "%{$tNorm}%";
+                $query->where(function ($q) use ($like, $sqlNorm) {
+                    $q->whereRaw($sqlNorm('grado_a_matricular') . ' LIKE ?', [$like])
+                      ->orWhereRaw($sqlNorm('especialidad_deseada') . ' LIKE ?', [$like])
+                      ->orWhereRaw($sqlNorm('cedula_residencia') . ' LIKE ?', [$like])
+                      ->orWhereRaw($sqlNorm('pasaporte') . ' LIKE ?', [$like])
+                      ->orWhereHas('usuario', function ($u) use ($like, $sqlNorm) {
+                          $u->whereRaw($sqlNorm('nombre') . ' LIKE ?', [$like])
+                            ->orWhereRaw($sqlNorm('apellidos') . ' LIKE ?', [$like])
+                            ->orWhereRaw($sqlNorm('email') . ' LIKE ?', [$like])
+                            ->orWhereRaw($sqlNorm('cedula') . ' LIKE ?', [$like]);
+                      });
+                });
+            }
         }
 
         $expedientes = $query->orderBy('id_expediente', 'desc')->paginate(20);
@@ -277,6 +293,7 @@ class ExpedienteController extends Controller
      */
     public function create(Request $request)
     {
+        self::ensureExpedienteArchivosColumns();
         $programas = Programa::orderBy('nombre_programa', 'asc')->get();
         
         $pendientes = ExpedienteDigital::with('usuario')
@@ -451,6 +468,42 @@ class ExpedienteController extends Controller
 
         if (!empty($checksParaActualizar)) {
             $expedienteFinal->update($checksParaActualizar);
+        }
+
+        // Documento PDF del INS (Vigencia 1 Año)
+        self::ensureExpedienteArchivosColumns();
+        $fechaEmisionIns = $request->filled('fecha_emision_ins') ? Carbon::parse($request->input('fecha_emision_ins'))->toDateString() : null;
+        $fechaVencimientoIns = $request->filled('fecha_vencimiento_ins') ? Carbon::parse($request->input('fecha_vencimiento_ins'))->toDateString() : null;
+
+        if ($request->hasFile('archivo_documento_ins') && $request->file('archivo_documento_ins')->isValid()) {
+            $insFile = $request->file('archivo_documento_ins');
+            if (strtolower($insFile->getClientOriginalExtension()) === 'pdf') {
+                if (!$fechaVencimientoIns) {
+                    $baseIns = $fechaEmisionIns ? Carbon::parse($fechaEmisionIns) : Carbon::today();
+                    $fechaEmisionIns = $baseIns->toDateString();
+                    $fechaVencimientoIns = $baseIns->copy()->addYear()->toDateString();
+                }
+                $this->guardarArchivoExpediente(
+                    $expedienteFinal,
+                    $insFile,
+                    'documento_ins',
+                    '09_General_y_Otros',
+                    'Documento PDF del INS (Vigencia anual)',
+                    $fechaEmisionIns,
+                    $fechaVencimientoIns
+                );
+            }
+        } elseif ($fechaEmisionIns || $fechaVencimientoIns) {
+            $insExistente = ExpedienteArchivo::where('id_expediente', $expedienteFinal->id_expediente)
+                ->where('tipo_documento', 'documento_ins')
+                ->orderByDesc('id_archivo')
+                ->first();
+            if ($insExistente) {
+                $insExistente->update([
+                    'fecha_emision' => $fechaEmisionIns ?: $insExistente->fecha_emision,
+                    'fecha_vencimiento' => $fechaVencimientoIns ?: ($fechaEmisionIns ? Carbon::parse($fechaEmisionIns)->addYear()->toDateString() : $insExistente->fecha_vencimiento),
+                ]);
+            }
         }
 
         // Subir archivos adicionales u otros si se adjuntaron
@@ -868,15 +921,24 @@ class ExpedienteController extends Controller
             return response()->json([]);
         }
 
-        $parts = array_filter(explode(' ', $query));
+        $parts = array_values(array_filter(preg_split('/\s+/', trim((string) $query))));
         $usuariosQuery = Usuario::query();
+        $sqlNorm = static function (string $col): string {
+            return "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER({$col}),'á','a'),'é','e'),'í','i'),'ó','o'),'ú','u'),'ñ','n')";
+        };
 
         foreach ($parts as $part) {
-            $usuariosQuery->where(function($q) use ($part) {
-                $q->where('nombre', 'like', "%{$part}%")
-                  ->orWhere('apellidos', 'like', "%{$part}%")
-                  ->orWhere('email', 'like', "%{$part}%")
-                  ->orWhere('cedula', 'like', "%{$part}%");
+            $pNorm = str_replace(
+                ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'ü', 'Á', 'É', 'Í', 'Ó', 'Ú', 'Ñ', 'Ü'],
+                ['a', 'e', 'i', 'o', 'u', 'n', 'u', 'a', 'e', 'i', 'o', 'u', 'n', 'u'],
+                mb_strtolower($part, 'UTF-8')
+            );
+            $like = "%{$pNorm}%";
+            $usuariosQuery->where(function ($q) use ($like, $sqlNorm) {
+                $q->whereRaw($sqlNorm('nombre') . ' LIKE ?', [$like])
+                  ->orWhereRaw($sqlNorm('apellidos') . ' LIKE ?', [$like])
+                  ->orWhereRaw($sqlNorm('email') . ' LIKE ?', [$like])
+                  ->orWhereRaw($sqlNorm('cedula') . ' LIKE ?', [$like]);
             });
         }
 
