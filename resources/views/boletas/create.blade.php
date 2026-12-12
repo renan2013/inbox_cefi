@@ -1204,16 +1204,6 @@
                         $('#cobrar-inscripcion').prop('checked', false);
                         $('#cobrar-biblioteca').prop('checked', false);
                         $('#cobrar-matricula').prop('checked', false);
-                    } else if (response.data.es_primera_boleta) {
-                        $('#cobrar-inscripcion').prop('checked', true);
-                        $('#cobrar-biblioteca').prop('checked', true);
-                        $('#cobrar-matricula').prop('checked', true);
-                        Swal.fire({
-                            title: 'Estudiante de Nuevo Ingreso',
-                            html: `Se han activado automáticamente los aranceles de <b>Inscripción Única</b> y <b>Biblioteca</b>.`,
-                            icon: 'info',
-                            confirmButtonColor: '#5fb230'
-                        });
                     } else {
                         $('#cobrar-inscripcion').prop('checked', false);
                         $('#cobrar-biblioteca').prop('checked', false);
