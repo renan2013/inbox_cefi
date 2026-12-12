@@ -536,6 +536,15 @@
                             <input class="form-check-input" type="checkbox" id="cobrar-matricula" checked>
                             <label class="form-check-label fw-bold small text-danger" for="cobrar-matricula">Cobrar Matrícula de Período</label>
                         </div>
+
+                        <label class="small fw-bold text-muted mb-2 d-block">Rubro de Ingreso / Fondo:</label>
+                        <select id="boleta-rubro-ingreso" class="form-select form-select-sm fw-bold rounded-3 mb-3">
+                            <option value="">-- Seleccionar Fondo / Rubro --</option>
+                            <option value="Virtual">Virtual</option>
+                            <option value="Presencial">Presencial</option>
+                            <option value="Diplomado">Diplomado</option>
+                            <option value="Viajes">Viajes</option>
+                        </select>
                         
                         <label class="small fw-bold text-muted mb-2 d-block">Plan de Fraccionamiento:</label>
                         <select id="boleta-cuotas" class="form-select form-select-sm fw-bold rounded-3">
@@ -1532,6 +1541,7 @@
                 cobrar_inscripcion: $('#cobrar-inscripcion').is(':checked') ? 1 : 0,
                 cobrar_biblioteca: $('#cobrar-biblioteca').is(':checked') ? 1 : 0,
                 cobrar_matricula: $('#cobrar-matricula').is(':checked') ? 1 : 0,
+                        rubro_ingreso: $('#boleta-rubro-ingreso').val(),
                 pago_inicial: $('#boleta-pago-inicial').val(),
                 pago_inicial_metodo: $('#boleta-pago-inicial-metodo').val(),
                 pago_inicial_referencia: $('#boleta-pago-inicial-referencia').val(),
@@ -1643,6 +1653,7 @@
                         cobrar_inscripcion: $('#cobrar-inscripcion').is(':checked') ? 1 : 0,
                         cobrar_biblioteca: $('#cobrar-biblioteca').is(':checked') ? 1 : 0,
                         cobrar_matricula: $('#cobrar-matricula').is(':checked') ? 1 : 0,
+                        rubro_ingreso: $('#boleta-rubro-ingreso').val(),
                         pago_inicial: $('#boleta-pago-inicial').val(),
                         pago_inicial_metodo: $('#boleta-pago-inicial-metodo').val(),
                         pago_inicial_referencia: $('#boleta-pago-inicial-referencia').val(),

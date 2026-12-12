@@ -60,6 +60,9 @@ Una boleta se compone de la suma de los siguientes conceptos (**Subtotal**):
 3. **Otros Rubros / Gastos Adicionales (`otros_rubros_json`):**
    * Catálogo administrable (ej. certificados, reposiciones, materiales, graduación) con soporte de precio unitario y cantidad.
    * Una boleta puede emitirse incluso **sin cursos**, únicamente con otros rubros adicionales.
+4. **Rubro de Ingreso / Fondo (`rubro_ingreso`):**
+   * Clasificación contable para separar los ingresos por fondo y evitar mezclar cuentas: **`Virtual`**, **`Presencial`**, **`Diplomado`** o **`Viajes`**.
+   * Se selecciona directamente al emitir o editar la boleta, y permite que la bandeja de **Boletas** (`/boletas`) genere un **Resumen Seccionado por Fondo** (cantidad de boletas, total recaudado y total facturado por cada fondo) además de filtrar por fondo específico.
 
 ### 2.2. Descuentos y Totales
 $$\text{Total Boleta} = \max\left(0,\ \text{Subtotal} - \text{Descuento Especial}\right)$$

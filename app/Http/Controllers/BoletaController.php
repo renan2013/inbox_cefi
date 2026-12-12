@@ -28,7 +28,7 @@ class BoletaController extends Controller
     protected static function ensureBoletasColumns()
     {
         static $checked = false;
-        if ($checked || \Illuminate\Support\Facades\Cache::has('schema_boletas_ok_v3')) {
+        if ($checked || \Illuminate\Support\Facades\Cache::has('schema_boletas_ok_v4')) {
             $checked = true;
             return;
         }
@@ -42,6 +42,7 @@ class BoletaController extends Controller
             $columns = [
                 'numero_boleta' => "ALTER TABLE `boletas` ADD COLUMN `numero_boleta` VARCHAR(50) NULL AFTER `id`",
                 'periodo' => "ALTER TABLE `boletas` ADD COLUMN `periodo` VARCHAR(100) NULL AFTER `numero_boleta`",
+                'rubro_ingreso' => "ALTER TABLE `boletas` ADD COLUMN `rubro_ingreso` VARCHAR(60) NULL AFTER `periodo`",
                 'id_creador' => "ALTER TABLE `boletas` ADD COLUMN `id_creador` INT(11) NULL DEFAULT 1 AFTER `id_estudiante`",
                 'total' => "ALTER TABLE `boletas` ADD COLUMN `total` DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER `id_creador`",
                 'descuento' => "ALTER TABLE `boletas` ADD COLUMN `descuento` DECIMAL(10,2) NOT NULL DEFAULT 0.00",
@@ -78,7 +79,7 @@ class BoletaController extends Controller
                 DB::statement("ALTER TABLE `boletas` MODIFY COLUMN `estado` VARCHAR(50) NOT NULL DEFAULT 'pendiente_firma'");
             } catch (\Throwable $eEstado) {}
 
-            \Illuminate\Support\Facades\Cache::put('schema_boletas_ok_v3', true, 86400);
+            \Illuminate\Support\Facades\Cache::put('schema_boletas_ok_v4', true, 86400);
 
             // Asegurar que matriculas tenga id_boleta
             if (Schema::hasTable('matriculas') && !Schema::hasColumn('matriculas', 'id_boleta')) {
@@ -129,6 +130,37 @@ class BoletaController extends Controller
             $query->where('estado', $request->estado);
         }
 
+        if ($request->filled('rubro_ingreso')) {
+            $rubroFiltro = trim((string) $request->rubro_ingreso);
+            if ($rubroFiltro === 'sin_asignar') {
+                $query->where(function ($q) {
+                    $q->whereNull('rubro_ingreso')->orWhere('rubro_ingreso', '');
+                });
+            } else {
+                $query->where('rubro_ingreso', $rubroFiltro);
+            }
+        }
+
+        // Resumen financiero seccionado por Rubro de Ingreso / Fondo (excluye anuladas)
+        $resumenFondosRaw = (clone $query)
+            ->where('estado', '!=', 'anulada')
+            ->selectRaw("COALESCE(NULLIF(TRIM(rubro_ingreso), ''), 'Sin asignar') as fondo, COUNT(*) as cantidad, COALESCE(SUM(total), 0) as facturado, COALESCE(SUM(monto_pagado), 0) as recaudado, COALESCE(SUM(saldo_pendiente), 0) as pendiente")
+            ->groupBy('fondo')
+            ->get()
+            ->keyBy('fondo');
+
+        $fondosOrden = ['Virtual', 'Presencial', 'Diplomado', 'Viajes', 'Sin asignar'];
+        $resumen_fondos = [];
+        foreach ($fondosOrden as $fondoNombre) {
+            $row = $resumenFondosRaw->get($fondoNombre);
+            $resumen_fondos[$fondoNombre] = [
+                'cantidad' => (int) ($row->cantidad ?? 0),
+                'facturado' => (float) ($row->facturado ?? 0),
+                'recaudado' => (float) ($row->recaudado ?? 0),
+                'pendiente' => (float) ($row->pendiente ?? 0),
+            ];
+        }
+
         // Conteo para alertas y filtros rápidos estilo CEFI
         $count_firmadas = Boleta::where('estado', 'firmada')->count();
         $count_pend_firma = Boleta::where('estado', 'pendiente_firma')->count();
@@ -147,7 +179,7 @@ class BoletaController extends Controller
             END
         ")->orderBy('fecha_creacion', 'desc')->paginate(15)->withQueryString();
 
-        return view('boletas.index', compact('boletas', 'count_firmadas', 'count_pend_firma', 'count_oficiales', 'count_pagadas'));
+        return view('boletas.index', compact('boletas', 'count_firmadas', 'count_pend_firma', 'count_oficiales', 'count_pagadas', 'resumen_fondos'));
     }
 
     /**
@@ -926,6 +958,7 @@ class BoletaController extends Controller
 
             $id_estudiante = (int)$request->id_estudiante;
             $periodo = trim($request->periodo);
+            $rubro_ingreso = trim((string)($request->rubro_ingreso ?? '')) ?: null;
             $total = $this->parseMoney($request->total);
             $descuento = max(0, floatval($request->descuento ?? 0));
             $cuotas = max(1, min(24, intval($request->cuotas ?? 1)));
@@ -959,6 +992,7 @@ class BoletaController extends Controller
                 'monto_pagado' => $pago_inicial,
                 'estado' => 'pendiente_firma',
                 'periodo' => $periodo,
+                'rubro_ingreso' => $rubro_ingreso,
                 'cuotas' => $cuotas,
                 'aplicar_cargos_fijos' => ($cobrar_inscripcion || $cobrar_biblioteca),
                 'cobrar_inscripcion' => $cobrar_inscripcion,
@@ -1040,6 +1074,7 @@ class BoletaController extends Controller
 
             $id_estudiante = (int)$request->id_estudiante;
             $periodo = trim($request->periodo);
+            $rubro_ingreso = trim((string)($request->rubro_ingreso ?? '')) ?: null;
             $total = $this->parseMoney($request->total);
             $descuento = max(0, floatval($request->descuento ?? 0));
             $cuotas = max(1, min(24, intval($request->cuotas ?? 1)));
@@ -1087,6 +1122,7 @@ class BoletaController extends Controller
                 'monto_pagado' => $pago_inicial,
                 'estado' => $estado,
                 'periodo' => $periodo,
+                'rubro_ingreso' => $rubro_ingreso,
                 'cuotas' => $cuotas,
                 'aplicar_cargos_fijos' => ($cobrar_inscripcion || $cobrar_biblioteca),
                 'cobrar_inscripcion' => $cobrar_inscripcion,
@@ -1319,6 +1355,7 @@ class BoletaController extends Controller
             DB::beginTransaction();
 
             $periodo = trim($request->periodo);
+            $rubro_ingreso = trim((string)($request->rubro_ingreso ?? '')) ?: null;
             $descuento = max(0, floatval($request->descuento ?? 0));
             $cuotas = max(1, min(24, intval($request->cuotas ?? 1)));
             $cobrar_inscripcion = (bool)($request->cobrar_inscripcion ?? false);
@@ -1343,6 +1380,7 @@ class BoletaController extends Controller
                 'saldo_pendiente' => $saldo_pendiente,
                 'estado' => $estado,
                 'periodo' => $periodo,
+                'rubro_ingreso' => $rubro_ingreso,
                 'cuotas' => $cuotas,
                 'aplicar_cargos_fijos' => ($cobrar_inscripcion || $cobrar_biblioteca),
                 'cobrar_inscripcion' => $cobrar_inscripcion,

@@ -14,6 +14,7 @@ class Boleta extends Model
     protected $fillable = [
         'numero_boleta',
         'periodo',
+        'rubro_ingreso',
         'id_estudiante',
         'id_creador',
         'total',

@@ -350,6 +350,14 @@
                         <label class="form-check-label fw-bold small text-danger" for="edit-cobrar-matricula">Cobrar Matrícula de Período</label>
                     </div>
 
+                    <label class="small fw-bold text-muted mb-2 d-block">Rubro de Ingreso / Fondo:</label>
+                    <select id="edit-boleta-rubro-ingreso" class="form-select form-select-sm fw-bold rounded-3 mb-3">
+                        <option value="">-- Seleccionar Fondo / Rubro --</option>
+                        @foreach (['Virtual', 'Presencial', 'Diplomado', 'Viajes'] as $fondoOpt)
+                            <option value="{{ $fondoOpt }}" {{ ($boleta->rubro_ingreso ?? '') === $fondoOpt ? 'selected' : '' }}>{{ $fondoOpt }}</option>
+                        @endforeach
+                    </select>
+
                     <label class="small fw-bold text-muted mb-2 d-block">Plan de Fraccionamiento (Total de cuotas):</label>
                     <select id="edit-boleta-cuotas" class="form-select form-select-sm fw-bold rounded-3">
                         @for ($c = 1; $c <= 24; $c++)
@@ -730,6 +738,7 @@ $('#btn-guardar-edicion-boleta').on('click', function() {
             cobrar_inscripcion: $('#edit-cobrar-inscripcion').is(':checked') ? 1 : 0,
             cobrar_biblioteca: $('#edit-cobrar-biblioteca').is(':checked') ? 1 : 0,
             cobrar_matricula: $('#edit-cobrar-matricula').is(':checked') ? 1 : 0,
+            rubro_ingreso: $('#edit-boleta-rubro-ingreso').val(),
             fechas_vencimiento: fechasVencimiento,
             razones_descuento: razonesDescuento,
             observacion_descuento: $('#edit-observacion-descuento').val()

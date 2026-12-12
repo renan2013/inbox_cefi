@@ -263,7 +263,7 @@
         <!-- Filter Form -->
         <div class="filter-section">
             <form action="{{ route('boletas.index') }}" method="GET" class="row g-3 align-items-end">
-                <div class="col-md-5">
+                <div class="col-md-4">
                     <label for="search" class="form-label text-white-50 fw-semibold mb-2">Buscar</label>
                     <div class="input-group">
                         <span class="input-group-text bg-transparent border-end-0 border-2" style="border-color: var(--border-dark); border-top-left-radius: 0.75rem; border-bottom-left-radius: 0.75rem; color: var(--text-muted);">
@@ -286,7 +286,18 @@
                     </select>
                 </div>
 
-                <div class="col-md-4 d-flex gap-2">
+                <div class="col-md-2">
+                    <label for="rubro_ingreso" class="form-label text-white-50 fw-semibold mb-2">Fondo / Rubro</label>
+                    <select name="rubro_ingreso" id="rubro_ingreso" class="form-select form-control-custom">
+                        <option value="">Todos los Fondos</option>
+                        @foreach (['Virtual', 'Presencial', 'Diplomado', 'Viajes'] as $fondoOpt)
+                            <option value="{{ $fondoOpt }}" {{ request('rubro_ingreso') == $fondoOpt ? 'selected' : '' }}>{{ $fondoOpt }}</option>
+                        @endforeach
+                        <option value="sin_asignar" {{ request('rubro_ingreso') == 'sin_asignar' ? 'selected' : '' }}>Sin asignar</option>
+                    </select>
+                </div>
+
+                <div class="col-md-3 d-flex gap-2">
                     <button type="submit" class="btn btn-search flex-grow-1">
                         <i class="bi bi-funnel me-1"></i> Filtrar
                     </button>
@@ -296,6 +307,46 @@
                 </div>
             </form>
         </div>
+
+        <!-- Resumen Seccionado por Fondo / Rubro de Ingreso -->
+        @if (!empty($resumen_fondos))
+            <div class="row g-3 mb-4">
+                @php
+                    $fondoStyles = [
+                        'Virtual' => ['icon' => 'bi-laptop', 'color' => '#38bdf8'],
+                        'Presencial' => ['icon' => 'bi-building', 'color' => '#34d399'],
+                        'Diplomado' => ['icon' => 'bi-award', 'color' => '#a78bfa'],
+                        'Viajes' => ['icon' => 'bi-airplane', 'color' => '#fbbf24'],
+                        'Sin asignar' => ['icon' => 'bi-question-circle', 'color' => '#94a3b8'],
+                    ];
+                @endphp
+                @foreach ($resumen_fondos as $fondoNombre => $datosFondo)
+                    @if ($fondoNombre !== 'Sin asignar' || $datosFondo['cantidad'] > 0)
+                        @php
+                            $st = $fondoStyles[$fondoNombre] ?? ['icon' => 'bi-folder', 'color' => '#94a3b8'];
+                            $filtroVal = $fondoNombre === 'Sin asignar' ? 'sin_asignar' : $fondoNombre;
+                            $isSelected = request('rubro_ingreso') === $filtroVal;
+                        @endphp
+                        <div class="col-6 col-md">
+                            <a href="{{ route('boletas.index', array_merge(request()->except('page'), ['rubro_ingreso' => $isSelected ? '' : $filtroVal])) }}"
+                               class="text-decoration-none d-block p-3 rounded-4 h-100"
+                               style="background: rgba(15, 23, 42, 0.75); border: 1px solid {{ $isSelected ? $st['color'] : 'rgba(148,163,184,0.2)' }};">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-bold small" style="color: {{ $st['color'] }};">
+                                        <i class="bi {{ $st['icon'] }} me-1"></i>{{ $fondoNombre }}
+                                    </span>
+                                    <span class="badge bg-secondary bg-opacity-25 text-white-50">{{ $datosFondo['cantidad'] }}</span>
+                                </div>
+                                <div class="fw-bold text-white" style="font-size: 1rem;">₡{{ number_format($datosFondo['recaudado'], 2) }}</div>
+                                <div class="text-white-50" style="font-size: 0.72rem;">
+                                    Facturado: ₡{{ number_format($datosFondo['facturado'], 2) }}
+                                </div>
+                            </a>
+                        </div>
+                    @endif
+                @endforeach
+            </div>
+        @endif
 
         <!-- Table -->
         <div class="table-container">
@@ -333,7 +384,12 @@
                             @endphp
                             <tr>
                                 <td>
-                                    <strong class="text-white">{{ $boleta->numero_boleta }}</strong>
+                                    <strong class="text-white d-block">{{ $boleta->numero_boleta }}</strong>
+                                    @if (!empty($boleta->rubro_ingreso))
+                                        <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 mt-1" style="font-size: 0.7rem;">
+                                            {{ $boleta->rubro_ingreso }}
+                                        </span>
+                                    @endif
                                 </td>
                                 <td>
                                     <div class="fw-bold" style="color: #f8fafc;">
