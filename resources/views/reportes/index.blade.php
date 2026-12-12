@@ -171,10 +171,16 @@
                 <div class="glass-card h-100 p-4">
                     <i class="bi bi-cash-coin card-icon"></i>
                     <h5 class="fw-bold mb-1 text-white fs-5">Finanzas y Cartera</h5>
-                    <p class="text-white-50 small mb-4">Control de cuotas pendientes, mora e ingresos acumulados.</p>
+                    <p class="text-white-50 small mb-4">Control de ingresos semanales, cuentas bancarias, fondos, cuotas pendientes y mora.</p>
                     <div class="d-grid gap-3">
+                        <a href="{{ route('boletas.reporte_semanal') }}" class="btn-report-pill" style="border-color: rgba(95, 178, 48, 0.45);">
+                            <i class="bi bi-file-earmark-spreadsheet-fill text-success"></i> <span class="text-success fw-bold">Reporte Semanal de Ingresos (CEFI)</span>
+                        </a>
+                        <a href="{{ route('boletas.reporte_semanal_excel', ['rango' => 'semana_actual']) }}" class="btn-report-pill">
+                            <i class="bi bi-download text-primary"></i> Descargar Excel Semanal (.xls)
+                        </a>
                         <a href="{{ route('boletas.morosidad') }}" class="btn-report-pill">
-                            <i class="bi bi-table text-success"></i> Reporte de Mora y Cartera
+                            <i class="bi bi-table text-warning"></i> Reporte de Mora y Cartera
                         </a>
                     </div>
                 </div>
