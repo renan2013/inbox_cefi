@@ -831,7 +831,7 @@
                 }
             });
 
-            // Eliminar Boleta Individual (Directo con confirmación, sin bloqueo por clave)
+            // Eliminar Boleta Individual (Requiere clave de autorización de administrador)
             document.querySelectorAll('.btn-eliminar-boleta, .btn-anular').forEach(btn => {
                 btn.addEventListener('click', function() {
                     const id = this.dataset.id;
@@ -843,11 +843,12 @@
                         html: `
                             <div class="text-start">
                                 <div class="alert alert-danger py-2 px-3 small fw-bold mb-3" style="border-radius: 0.5rem;">
-                                    <i class="bi bi-exclamation-octagon-fill me-1"></i> Se eliminará permanentemente la boleta <u>${numero}</u>, sus cuotas de pago, comprobantes y firmas asociadas.
+                                    <i class="bi bi-exclamation-octagon-fill me-1"></i> Esta acción es <strong>irreversible</strong> y eliminará permanentemente la boleta <u>${numero}</u>, sus cuotas de pago, comprobantes y matrículas asociadas.
                                 </div>
-                                <p class="small mb-0" style="color: ${isLight ? '#475569' : '#94a3b8'};">
-                                    ¿Está seguro de que desea eliminar definitivamente esta boleta de prueba?
-                                </p>
+                                <label class="form-label small fw-bold mb-1" style="color: ${isLight ? '#0f172a' : '#f8fafc'};">
+                                    Ingrese clave de administrador para autorizar:
+                                </label>
+                                <input type="password" id="swal_boleta_admin_pwd" class="form-control text-center" placeholder="Clave de administrador" autocomplete="new-password" style="background-color: ${isLight ? '#ffffff' : '#0f172a'}; color: ${isLight ? '#0f172a' : '#f8fafc'}; border: 2px solid ${isLight ? '#cbd5e1' : '#334155'}; border-radius: 0.75rem; padding: 0.65rem 1rem; font-size: 1rem;">
                             </div>
                         `,
                         icon: 'warning',
@@ -855,15 +856,34 @@
                         showCancelButton: true,
                         confirmButtonColor: '#dc3545',
                         cancelButtonColor: '#6c757d',
-                        confirmButtonText: '<i class="bi bi-trash-fill me-1"></i> Sí, eliminar boleta',
+                        confirmButtonText: '<i class="bi bi-trash-fill me-1"></i> Sí, autorizar y eliminar',
                         cancelButtonText: 'Cancelar',
                         background: isLight ? '#ffffff' : '#1e293b',
-                        color: isLight ? '#0f172a' : '#f8fafc'
+                        color: isLight ? '#0f172a' : '#f8fafc',
+                        didOpen: () => {
+                            const input = document.getElementById('swal_boleta_admin_pwd');
+                            if (input) {
+                                input.focus();
+                                input.addEventListener('keyup', (ev) => {
+                                    if (ev.key === 'Enter') {
+                                        Swal.clickConfirm();
+                                    }
+                                });
+                            }
+                        },
+                        preConfirm: () => {
+                            const pwd = document.getElementById('swal_boleta_admin_pwd').value.trim();
+                            if (!pwd) {
+                                Swal.showValidationMessage('Debe ingresar la clave de administrador para autorizar');
+                                return false;
+                            }
+                            return pwd;
+                        }
                     }).then(async (result) => {
-                        if (result.isConfirmed) {
+                        if (result.isConfirmed && result.value) {
                             Swal.fire({
                                 title: 'Eliminando boleta...',
-                                text: 'Limpiando registros contables y desvinculando datos...',
+                                text: 'Verificando autorización y limpiando registros contables...',
                                 allowOutsideClick: false,
                                 didOpen: () => Swal.showLoading()
                             });
@@ -875,7 +895,10 @@
                                         'Content-Type': 'application/json',
                                         'X-CSRF-TOKEN': '{{ csrf_token() }}',
                                         'Accept': 'application/json'
-                                    }
+                                    },
+                                    body: JSON.stringify({
+                                        admin_password: result.value
+                                    })
                                 });
 
                                 let data;

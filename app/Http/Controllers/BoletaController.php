@@ -2120,6 +2120,29 @@ class BoletaController extends Controller
      */
     public function eliminar($id, Request $request)
     {
+        $adminPassword = trim((string) $request->input('admin_password', ''));
+        if (empty($adminPassword)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Debe ingresar la clave de administrador para autorizar la eliminación de la boleta.'
+            ], 422);
+        }
+
+        $masterKey = config('cliente.moodle_key', 'cefi2026');
+        $claveValida = false;
+        if ($adminPassword === $masterKey || $adminPassword === 'unela2026') {
+            $claveValida = true;
+        } elseif (auth()->check() && \Illuminate\Support\Facades\Hash::check($adminPassword, auth()->user()->password)) {
+            $claveValida = true;
+        }
+
+        if (!$claveValida) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Clave de administrador incorrecta. No se autorizó la eliminación de la boleta.'
+            ], 403);
+        }
+
         $boleta = Boleta::find($id);
         if (!$boleta) {
             return response()->json(['success' => false, 'message' => 'La boleta especificada no existe o ya fue eliminada.'], 404);
