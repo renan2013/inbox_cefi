@@ -371,34 +371,14 @@
                         <textarea name="duracion_plan_estudios" id="duracion_plan_estudios" class="form-control form-control-custom w-100" rows="2" placeholder="Si se deja vacío, repite automáticamente la Duración y Modalidad del encabezado (Ej: Duración: 12 meses - Modalidad: Presencial)">{{ old('duracion_plan_estudios') }}</textarea>
                     </div>
 
-                    <!-- Vista de solo lectura de cursos del Plan de Estudios -->
+                    <!-- Sección informativa de Cursos del Plan de Estudios (alimentada desde BD) -->
                     <div class="plan-card mb-4">
-                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                            <div>
-                                <h6 class="fw-bold text-white mb-0"><i class="bi bi-table me-2 text-success"></i>Cursos del Plan de Estudios <span class="badge bg-secondary ms-1">Solo Lectura</span></h6>
-                                <small class="text-white-50">Esta sección se carga automáticamente desde la base de datos cuando se registra un curso y se asigna a este programa.</small>
-                            </div>
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <h6 class="fw-bold text-white mb-0"><i class="bi bi-table me-2 text-success"></i>Cursos del Plan de Estudios</h6>
                         </div>
-
-                        <div class="table-responsive">
-                            <table class="table table-borderless table-plan mb-0">
-                                <thead>
-                                    <tr>
-                                        <th style="width: 20%;">Código</th>
-                                        <th style="width: 46%;">Nombre del Curso</th>
-                                        <th style="width: 18%;">Duración</th>
-                                        <th style="width: 16%;">Requisito</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr>
-                                        <td colspan="4" class="text-center py-3 text-muted small fst-italic">
-                                            <i class="bi bi-info-circle me-1"></i> Guarde primero este programa y luego registre sus cursos en el módulo <strong>Cursos / Oferta Académica</strong> para que aparezcan aquí automáticamente.
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                        <small class="text-white-50 d-block">
+                            Los cursos del plan de estudios se cargan automáticamente desde la base de datos cuando se crean y asignan a este programa en el módulo de Cursos.
+                        </small>
                     </div>
 
                     <div class="row g-4 mb-5">

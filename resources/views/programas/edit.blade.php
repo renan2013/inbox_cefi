@@ -389,54 +389,43 @@
                         <textarea name="duracion_plan_estudios" id="duracion_plan_estudios" class="form-control form-control-custom w-100" rows="2" placeholder="Si se deja vacío, repite automáticamente la Duración y Modalidad del encabezado (Ej: Duración: {{ rtrim($programa->duracion ?? '12 meses', '.') }} - Modalidad: {{ rtrim($programa->modalidad ?? 'Presencial', '.') }})">{{ old('duracion_plan_estudios', $durPlanEdit) }}</textarea>
                     </div>
 
-                    <!-- Tabla de solo lectura de cursos del Plan de Estudios (desde Base de Datos) -->
+                    <!-- Listado en texto plano de Cursos del Plan de Estudios (extraído de Base de Datos) -->
                     <div class="plan-card mb-4">
-                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                             <div>
-                                <h6 class="fw-bold text-white mb-0"><i class="bi bi-table me-2 text-success"></i>Cursos del Plan de Estudios ({{ $programa->planesEstudio->count() }}) <span class="badge bg-secondary ms-1">Solo Lectura</span></h6>
-                                <small class="text-white-50">Listado cargado directamente desde la base de datos según los cursos registrados en este programa.</small>
+                                <h6 class="fw-bold text-white mb-0"><i class="bi bi-table me-2 text-success"></i>Cursos del Plan de Estudios ({{ $programa->planesEstudio->count() }})</h6>
+                                <small class="text-white-50">Información extraída automáticamente desde la base de datos según los cursos asociados a este programa.</small>
                             </div>
-                            <a href="{{ route('cursos.index') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                                <i class="bi bi-box-arrow-up-right me-1"></i> Ir a Gestionar Cursos
-                            </a>
                         </div>
 
-                        <div class="table-responsive">
-                            <table class="table table-borderless table-plan mb-0">
-                                <thead>
-                                    <tr>
-                                        <th style="width: 20%;">Código</th>
-                                        <th style="width: 46%;">Nombre del Curso</th>
-                                        <th style="width: 18%;">Duración</th>
-                                        <th style="width: 16%;">Requisito</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @forelse ($programa->planesEstudio as $pe)
+                        @if ($programa->planesEstudio->isNotEmpty())
+                            <div class="table-responsive mt-2">
+                                <table class="table table-sm table-plan mb-0">
+                                    <thead>
                                         <tr>
-                                            <td>
-                                                <input type="text" class="form-control form-control-custom form-control-sm" value="{{ $pe->codigo }}" readonly disabled>
-                                            </td>
-                                            <td>
-                                                <input type="text" class="form-control form-control-custom form-control-sm" value="{{ $pe->materia }}" readonly disabled>
-                                            </td>
-                                            <td>
-                                                <input type="text" class="form-control form-control-custom form-control-sm" value="{{ $pe->duracion ?? '8 semanas' }}" readonly disabled>
-                                            </td>
-                                            <td>
-                                                <input type="text" class="form-control form-control-custom form-control-sm" value="{{ $pe->requisitos ?? 'N/A' }}" readonly disabled>
-                                            </td>
+                                            <th style="width: 20%;">Código</th>
+                                            <th style="width: 46%;">Nombre del Curso</th>
+                                            <th style="width: 18%;">Duración</th>
+                                            <th style="width: 16%;">Requisito</th>
                                         </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="4" class="text-center py-3 text-muted small fst-italic">
-                                                <i class="bi bi-info-circle me-1"></i> Aún no hay cursos asociados a este programa en la base de datos. Agréguelos desde el módulo de <strong>Cursos</strong>.
-                                            </td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($programa->planesEstudio as $pe)
+                                            <tr>
+                                                <td class="fw-bold py-2">{{ $pe->codigo }}</td>
+                                                <td class="py-2">{{ $pe->materia }}</td>
+                                                <td class="py-2">{{ $pe->duracion ?? '8 semanas' }}</td>
+                                                <td class="py-2">{{ $pe->requisitos ?? 'N/A' }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @else
+                            <div class="small text-muted fst-italic mt-2">
+                                Aún no hay cursos registrados en la base de datos para este programa.
+                            </div>
+                        @endif
                     </div>
 
                     <div class="row g-4 mb-5">

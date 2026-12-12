@@ -77,8 +77,20 @@ class AppServiceProvider extends ServiceProvider
             }
             $head = trim((string) @file_get_contents($headFile));
             if (str_starts_with($head, 'ref:')) {
-                $refPath = base_path('.git/' . trim(substr($head, 4)));
-                $rev = is_file($refPath) ? trim((string) @file_get_contents($refPath)) : $head;
+                $refName = trim(substr($head, 4));
+                $refPath = base_path('.git/' . $refName);
+                if (is_file($refPath)) {
+                    $rev = trim((string) @file_get_contents($refPath));
+                } elseif (is_file(base_path('.git/packed-refs'))) {
+                    $packed = (string) @file_get_contents(base_path('.git/packed-refs'));
+                    if (preg_match('/^([0-9a-f]{40})\s+' . preg_quote($refName, '/') . '$/m', $packed, $m)) {
+                        $rev = $m[1];
+                    } else {
+                        $rev = $head . ':' . @filemtime(base_path('.git/packed-refs'));
+                    }
+                } else {
+                    $rev = $head;
+                }
             } else {
                 $rev = $head;
             }
