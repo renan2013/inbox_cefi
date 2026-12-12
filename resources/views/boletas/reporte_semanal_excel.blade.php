@@ -32,7 +32,6 @@
                 <th class="th-green">COMISIÓN DE DATAFONO</th>
                 <th class="th-green">INGRESO NETO</th>
                 <th class="th-yellow">REFERENCIA</th>
-                <th class="th-yellow">CURSO / MATERIA</th>
             </tr>
         </thead>
         <tbody>
@@ -53,7 +52,6 @@
                     <td class="center">{{ $f['comision_pct'] > 0 ? rtrim(rtrim(number_format($f['comision_pct'], 2), '0'), '.') . '%' : '0%' }}</td>
                     <td class="money">{{ round($f['ingreso_neto']) }}</td>
                     <td>{{ $f['referencia'] }}</td>
-                    <td>{{ $f['codigos'] ? ($f['codigos'] . ' - ') : '' }}{{ $f['materias'] }}</td>
                 </tr>
             @endforeach
             <tr>
@@ -61,16 +59,16 @@
                 <td class="money bold" style="background-color: #E2EFDA;">{{ round($total_bruto) }}</td>
                 <td class="money bold" style="background-color: #E2EFDA;">-{{ round($total_comision) }}</td>
                 <td class="money bold" style="background-color: #E2EFDA;">{{ round($total_neto) }}</td>
-                <td colspan="2" style="background-color: #E2EFDA;"></td>
+                <td style="background-color: #E2EFDA;"></td>
             </tr>
-            <tr><td colspan="16" style="border: none; height: 14px;"></td></tr>
+            <tr><td colspan="15" style="border: none; height: 14px;"></td></tr>
             <tr>
                 <td colspan="10" style="border: none;"></td>
                 <td class="th-green">RESUMEN POR FONDO</td>
                 <td class="th-green">INGRESO BRUTO</td>
                 <td class="th-green">COMISIÓN</td>
                 <td class="th-green">INGRESO NETO</td>
-                <td colspan="2" style="border: none;"></td>
+                <td style="border: none;"></td>
             </tr>
             @foreach ($resumen_fondos as $fNombre => $fData)
                 @if ($fNombre !== 'SIN ASIGNAR' || $fData['cantidad'] > 0)
@@ -80,18 +78,18 @@
                         <td class="money">{{ round($fData['bruto']) }}</td>
                         <td class="money">{{ round($fData['comision']) }}</td>
                         <td class="money bold">{{ round($fData['neto']) }}</td>
-                        <td colspan="2" style="border: none;"></td>
+                        <td style="border: none;"></td>
                     </tr>
                 @endif
             @endforeach
-            <tr><td colspan="16" style="border: none; height: 14px;"></td></tr>
+            <tr><td colspan="15" style="border: none; height: 14px;"></td></tr>
             <tr>
                 <td colspan="10" style="border: none;"></td>
                 <td class="th-green">RESUMEN POR CUENTA</td>
                 <td class="th-green">INGRESO BRUTO</td>
                 <td class="th-green">COMISIÓN</td>
                 <td class="th-green">INGRESO NETO</td>
-                <td colspan="2" style="border: none;"></td>
+                <td style="border: none;"></td>
             </tr>
             @foreach ($resumen_cuentas as $cNombre => $cData)
                 <tr>
@@ -100,7 +98,7 @@
                     <td class="money">{{ round($cData['bruto']) }}</td>
                     <td class="money">{{ round($cData['comision']) }}</td>
                     <td class="money bold">{{ round($cData['neto']) }}</td>
-                    <td colspan="2" style="border: none;"></td>
+                    <td style="border: none;"></td>
                 </tr>
             @endforeach
         </tbody>

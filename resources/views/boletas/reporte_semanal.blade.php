@@ -231,7 +231,6 @@
                         <th class="text-center">COMISIÓN DE DATÁFONO</th>
                         <th class="text-end">INGRESO NETO</th>
                         <th class="th-yellow">REFERENCIA</th>
-                        <th class="th-yellow">CURSO / MATERIA</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -252,11 +251,10 @@
                             <td class="text-center">{{ $f['comision_pct'] > 0 ? rtrim(rtrim(number_format($f['comision_pct'], 2), '0'), '.') . '%' : '0%' }}</td>
                             <td class="text-end fw-bold text-success">₡{{ number_format($f['ingreso_neto'], 0) }}</td>
                             <td>{{ $f['referencia'] }}</td>
-                            <td>{{ $f['codigos'] ? ($f['codigos'] . ' — ') : '' }}{{ $f['materias'] }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="16" class="text-center py-5 rep-muted">
+                            <td colspan="15" class="text-center py-5 rep-muted">
                                 <i class="bi bi-inbox fs-2 d-block mb-2"></i>
                                 No hay pagos registrados en este rango de fechas. Puedes cambiar arriba a <strong>Este Mes</strong> o <strong>Todo el Historial</strong>.
                             </td>
@@ -270,7 +268,7 @@
                             <td class="text-end">₡{{ number_format($total_bruto, 0) }}</td>
                             <td class="text-center">-₡{{ number_format($total_comision, 0) }}</td>
                             <td class="text-end text-success">₡{{ number_format($total_neto, 0) }}</td>
-                            <td colspan="2"></td>
+                            <td></td>
                         </tr>
                     </tfoot>
                 @endif
