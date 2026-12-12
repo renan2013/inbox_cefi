@@ -20,10 +20,14 @@ class ExpedienteArchivo extends Model
         'ruta_archivo',
         'subido_por',
         'fecha_subida',
+        'fecha_emision',
+        'fecha_vencimiento',
     ];
 
     protected $casts = [
         'fecha_subida' => 'datetime',
+        'fecha_emision' => 'date',
+        'fecha_vencimiento' => 'date',
     ];
 
     public function expediente()

@@ -13,10 +13,39 @@ use App\Services\RecordAcademicoPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Carbon\Carbon;
 
 class ExpedienteController extends Controller
 {
+    /**
+     * Asegura que la tabla expediente_archivos tenga columnas de vigencia (fecha_emision y fecha_vencimiento).
+     */
+    protected static function ensureExpedienteArchivosColumns(): void
+    {
+        static $checked = false;
+        if ($checked || \Illuminate\Support\Facades\Cache::has('schema_expediente_archivos_ok_v1')) {
+            $checked = true;
+            return;
+        }
+        $checked = true;
+
+        try {
+            if (!Schema::hasTable('expediente_archivos')) {
+                return;
+            }
+            $existing = array_map('strtolower', Schema::getColumnListing('expediente_archivos'));
+            if (!in_array('fecha_emision', $existing, true)) {
+                DB::statement("ALTER TABLE `expediente_archivos` ADD COLUMN `fecha_emision` DATE NULL AFTER `fecha_subida`");
+            }
+            if (!in_array('fecha_vencimiento', $existing, true)) {
+                DB::statement("ALTER TABLE `expediente_archivos` ADD COLUMN `fecha_vencimiento` DATE NULL AFTER `fecha_emision`");
+            }
+            \Illuminate\Support\Facades\Cache::put('schema_expediente_archivos_ok_v1', true, 86400);
+        } catch (\Throwable $e) {
+            // Ignorar si no aplica en entorno local
+        }
+    }
     /**
      * Listado principal de Expedientes Digitales 360° con filtros y métricas KPI.
      */
@@ -70,6 +99,7 @@ class ExpedienteController extends Controller
      */
     public function ver($id)
     {
+        self::ensureExpedienteArchivosColumns();
         $expediente = ExpedienteDigital::with(['usuario', 'archivos', 'observaciones.autor'])->findOrFail($id);
         $usuario = $expediente->usuario;
         $idUsuario = $usuario ? $usuario->id : $expediente->id_usuario;
@@ -214,6 +244,10 @@ class ExpedienteController extends Controller
 
         // Categorías para bóveda
         $categoriasBoveda = ExpedienteStorageService::CATEGORIAS;
+        $documentoIns = $expediente->archivos
+            ->where('tipo_documento', 'documento_ins')
+            ->sortByDesc('id_archivo')
+            ->first();
 
         return view('expedientes.ver', compact(
             'expediente',
@@ -233,7 +267,8 @@ class ExpedienteController extends Controller
             'cuotasPendientesCount',
             'cuotasMoraCount',
             'linkWa',
-            'categoriasBoveda'
+            'categoriasBoveda',
+            'documentoIns'
         ));
     }
 
@@ -440,7 +475,7 @@ class ExpedienteController extends Controller
     /**
      * Guarda un archivo físico en la bóveda jerárquica y crea su registro en expediente_archivos.
      */
-    private function guardarArchivoExpediente($expediente, $file, string $tipoDocumento, string $categoria, string $descripcion = '')
+    private function guardarArchivoExpediente($expediente, $file, string $tipoDocumento, string $categoria, string $descripcion = '', ?string $fechaEmision = null, ?string $fechaVencimiento = null)
     {
         if (!$file || !$file->isValid()) {
             return null;
@@ -474,15 +509,17 @@ class ExpedienteController extends Controller
             $subidoPor = Auth::check() ? Auth::user()->nombre . ' ' . (Auth::user()->apellidos ?? '') : 'Admin';
 
             return ExpedienteArchivo::create([
-                'id_expediente'   => $idExpediente,
-                'tipo_documento'  => $tipoDocumento,
-                'categoria'       => $categoria,
-                'nombre_original' => $originalName,
-                'descripcion'     => $descripcion,
-                'nombre_servidor' => $serverRelativeName,
-                'ruta_archivo'    => $destPath,
-                'subido_por'      => $subidoPor,
-                'fecha_subida'    => now(),
+                'id_expediente'     => $idExpediente,
+                'tipo_documento'    => $tipoDocumento,
+                'categoria'         => $categoria,
+                'nombre_original'   => $originalName,
+                'descripcion'       => $descripcion,
+                'nombre_servidor'   => $serverRelativeName,
+                'ruta_archivo'      => $destPath,
+                'subido_por'        => $subidoPor,
+                'fecha_subida'      => now(),
+                'fecha_emision'     => $fechaEmision,
+                'fecha_vencimiento' => $fechaVencimiento,
             ]);
         } catch (\Throwable $e) {
             \Log::error("Error guardando archivo en expediente {$idExpediente}: " . $e->getMessage());
@@ -515,6 +552,7 @@ class ExpedienteController extends Controller
      */
     public function subirDocumento(Request $request)
     {
+        self::ensureExpedienteArchivosColumns();
         $idExpediente = (int)$request->input('id_expediente');
         $expediente = ExpedienteDigital::with('usuario')->find($idExpediente);
 
@@ -532,7 +570,20 @@ class ExpedienteController extends Controller
         $categoria = trim($request->input('categoria', 'General'));
         $descripcion = trim($request->input('descripcion', ''));
 
-        $archivo = $this->guardarArchivoExpediente($expediente, $file, $tipoDocumento, $categoria, $descripcion);
+        if ($tipoDocumento === 'documento_ins' && strtolower($file->getClientOriginalExtension()) !== 'pdf') {
+            return response()->json(['success' => false, 'message' => 'El Documento del INS debe estar en formato PDF.'], 422);
+        }
+
+        $fechaEmision = $request->filled('fecha_emision') ? Carbon::parse($request->input('fecha_emision'))->toDateString() : null;
+        $fechaVencimiento = $request->filled('fecha_vencimiento') ? Carbon::parse($request->input('fecha_vencimiento'))->toDateString() : null;
+
+        if ($tipoDocumento === 'documento_ins' && !$fechaVencimiento) {
+            $baseDate = $fechaEmision ? Carbon::parse($fechaEmision) : Carbon::today();
+            $fechaEmision = $baseDate->toDateString();
+            $fechaVencimiento = $baseDate->copy()->addYear()->toDateString();
+        }
+
+        $archivo = $this->guardarArchivoExpediente($expediente, $file, $tipoDocumento, $categoria, $descripcion, $fechaEmision, $fechaVencimiento);
 
         if (!$archivo) {
             return response()->json(['success' => false, 'message' => 'Error al guardar el archivo o formato no permitido.'], 500);

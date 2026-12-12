@@ -598,6 +598,32 @@
                             @endif
                         </div>
                     </div>
+                    @php
+                        $insVencidoHero = false;
+                        $insActivoHero = false;
+                        if (!empty($documentoIns) && !empty($documentoIns->fecha_vencimiento)) {
+                            $insVencidoHero = $documentoIns->fecha_vencimiento->lt(\Carbon\Carbon::today());
+                            $insActivoHero = !$insVencidoHero;
+                        }
+                    @endphp
+                    <div class="p-2 text-center text-lg-start">
+                        <span class="text-muted small fw-bold text-uppercase d-block">Póliza / Doc. INS</span>
+                        <div class="d-flex align-items-center justify-content-center justify-content-lg-start gap-2 mt-1">
+                            @if($insActivoHero)
+                                <span class="badge bg-success rounded-pill px-3 py-1 d-inline-flex align-items-center gap-2">
+                                    <span style="width: 9px; height: 9px; border-radius: 50%; background: #86efac; box-shadow: 0 0 8px #4ade80; display: inline-block;"></span>
+                                    Activo (vence {{ $documentoIns->fecha_vencimiento->format('d/m/Y') }})
+                                </span>
+                            @elseif($insVencidoHero)
+                                <span class="badge bg-danger rounded-pill px-3 py-1 d-inline-flex align-items-center gap-2">
+                                    <span style="width: 9px; height: 9px; border-radius: 50%; background: #fca5a5; box-shadow: 0 0 8px #ef4444; display: inline-block;"></span>
+                                    Documento Vencido
+                                </span>
+                            @else
+                                <span class="badge bg-secondary rounded-pill px-3 py-1">Sin Doc. INS</span>
+                            @endif
+                        </div>
+                    </div>
                 </div>
 
             </div>
@@ -903,9 +929,78 @@
                             <h5 class="fw-bold exp-section-title mb-0">Bóveda Documental Jerárquica (EDMS)</h5>
                             <small class="text-muted">Almacenamiento clasificado por categorías para identificación, títulos, comprobantes y cartas.</small>
                         </div>
-                        <button type="button" class="btn btn-success btn-sm px-4 rounded-pill fw-semibold" data-bs-toggle="modal" data-bs-target="#modalSubirDoc">
-                            <i class="bi bi-cloud-arrow-up-fill me-1"></i> Subir Documento
-                        </button>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <button type="button" class="btn btn-outline-primary btn-sm px-3 rounded-pill fw-semibold" onclick="abrirModalIns()">
+                                <i class="bi bi-shield-plus me-1"></i> Subir PDF del INS
+                            </button>
+                            <button type="button" class="btn btn-success btn-sm px-4 rounded-pill fw-semibold" data-bs-toggle="modal" data-bs-target="#modalSubirDoc">
+                                <i class="bi bi-cloud-arrow-up-fill me-1"></i> Subir Documento
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Control de Documento PDF del INS (Vigencia Anual) -->
+                    @php
+                        $insUrl = $documentoIns ? \App\Services\ExpedienteStorageService::resolveFilePath($documentoIns->nombre_servidor)['web_url'] : null;
+                        $insVenc = ($documentoIns && $documentoIns->fecha_vencimiento) ? $documentoIns->fecha_vencimiento : null;
+                        $insEstaVencido = $insVenc ? $insVenc->lt(\Carbon\Carbon::today()) : false;
+                    @endphp
+                    <div class="p-3 rounded-4 border mb-4 {{ $insEstaVencido ? 'border-danger bg-danger bg-opacity-10' : ($documentoIns ? 'border-success bg-success bg-opacity-10' : 'border-secondary bg-light') }}">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                            <div class="d-flex align-items-center gap-3">
+                                @if(!$documentoIns)
+                                    <span style="width: 16px; height: 16px; border-radius: 50%; background: #94a3b8; display: inline-block; flex-shrink: 0;"></span>
+                                    <div>
+                                        <h6 class="fw-bold mb-0">Documento PDF del INS (Vigencia Anual)</h6>
+                                        <small class="text-muted">Aún no se ha adjuntado el PDF del INS para este expediente.</small>
+                                    </div>
+                                @elseif($insEstaVencido)
+                                    <span style="width: 18px; height: 18px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 12px #ef4444; display: inline-block; flex-shrink: 0;"></span>
+                                    <div>
+                                        <h6 class="fw-bold mb-1 text-danger">Documento PDF del INS — Control de Vigencia</h6>
+                                        <div class="small">
+                                            <a href="{{ $insUrl }}" target="_blank" class="fw-semibold text-decoration-none">
+                                                <i class="bi bi-file-earmark-pdf-fill text-danger me-1"></i>{{ $documentoIns->nombre_original }}
+                                            </a>
+                                            <span class="ms-2 text-muted">
+                                                @if($documentoIns->fecha_emision) • Emitido: {{ $documentoIns->fecha_emision->format('d/m/Y') }} @endif
+                                                • Venció: <strong class="text-danger">{{ $insVenc ? $insVenc->format('d/m/Y') : 'N/D' }}</strong>
+                                            </span>
+                                        </div>
+                                    </div>
+                                @else
+                                    <span style="width: 18px; height: 18px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 12px #22c55e; display: inline-block; flex-shrink: 0;"></span>
+                                    <div>
+                                        <h6 class="fw-bold mb-1 text-success">Documento PDF del INS — Control de Vigencia</h6>
+                                        <div class="small">
+                                            <a href="{{ $insUrl }}" target="_blank" class="fw-semibold text-decoration-none">
+                                                <i class="bi bi-file-earmark-pdf-fill text-danger me-1"></i>{{ $documentoIns->nombre_original }}
+                                            </a>
+                                            <span class="ms-2 text-muted">
+                                                @if($documentoIns->fecha_emision) • Emitido: {{ $documentoIns->fecha_emision->format('d/m/Y') }} @endif
+                                                • Vence: <strong class="text-success">{{ $insVenc ? $insVenc->format('d/m/Y') : 'N/D' }}</strong>
+                                            </span>
+                                        </div>
+                                    </div>
+                                @endif
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                @if($documentoIns && $insEstaVencido)
+                                    <span class="btn btn-danger btn-sm rounded-pill px-3 fw-bold pe-none">
+                                        <span class="me-1" style="width: 9px; height: 9px; border-radius: 50%; background: #fecaca; display: inline-block;"></span>
+                                        Documento Vencido
+                                    </span>
+                                @elseif($documentoIns)
+                                    <span class="btn btn-success btn-sm rounded-pill px-3 fw-bold pe-none">
+                                        <span class="me-1" style="width: 9px; height: 9px; border-radius: 50%; background: #bbf7d0; display: inline-block;"></span>
+                                        Activo
+                                    </span>
+                                @endif
+                                <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-semibold" onclick="abrirModalIns()">
+                                    <i class="bi bi-arrow-repeat me-1"></i> {{ $documentoIns ? 'Actualizar / Renovar PDF' : 'Subir PDF del INS' }}
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="row g-4">
@@ -935,7 +1030,15 @@
                                                     <a href="{{ $resDoc['web_url'] }}" target="_blank" class="vault-doc-link text-decoration-none fw-semibold small">
                                                         {{ $doc->nombre_original }}
                                                     </a>
-                                                    <div class="vault-doc-meta" style="font-size: 0.75rem;">{{ $doc->fecha_subida ? $doc->fecha_subida->format('d/m/Y g:i a') : '' }} • {{ $doc->subido_por }}</div>
+                                                    <div class="vault-doc-meta" style="font-size: 0.75rem;">
+                                                        {{ $doc->fecha_subida ? $doc->fecha_subida->format('d/m/Y g:i a') : '' }} • {{ $doc->subido_por }}
+                                                        @if($doc->fecha_vencimiento)
+                                                            @php $docVencido = $doc->fecha_vencimiento->lt(\Carbon\Carbon::today()); @endphp
+                                                            <span class="badge ms-1 {{ $docVencido ? 'bg-danger' : 'bg-success' }} rounded-pill">
+                                                                {{ $docVencido ? 'Documento Vencido' : 'Activo' }} (Vence: {{ $doc->fecha_vencimiento->format('d/m/Y') }})
+                                                            </span>
+                                                        @endif
+                                                    </div>
                                                 </div>
                                             </div>
                                             <button onclick="eliminarDocumento({{ $doc->id_archivo }})" class="btn btn-link text-danger p-0 ms-2" title="Eliminar archivo">
@@ -1025,8 +1128,9 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label small text-muted">Tipo de Documento</label>
-                        <select name="tipo_documento" class="form-select exp-input" required>
+                        <select name="tipo_documento" id="selectTipoDocumento" class="form-select exp-input" required>
                             <option value="cedula">Cédula / Documento de Identidad</option>
+                            <option value="documento_ins">Documento PDF del INS (Vigencia 1 Año)</option>
                             <option value="titulo_secundaria">Título de Bachiller en Secundaria</option>
                             <option value="titulo_universitario">Título Universitario Previo</option>
                             <option value="certificacion_notas">Certificación de Notas / Convalidación</option>
@@ -1047,7 +1151,17 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small text-muted">Seleccionar Archivo (PDF, JPG, PNG, DOCX, ZIP - Max 25MB)</label>
-                        <input type="file" name="archivo" class="form-control exp-input" required>
+                        <input type="file" name="archivo" id="inputArchivoDoc" class="form-control exp-input" required>
+                    </div>
+                    <div id="grupoFechasVigenciaIns" class="row g-2 mb-3 p-2 rounded-3 border bg-light bg-opacity-10" style="display: none;">
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted mb-1">Fecha de Emisión (INS)</label>
+                            <input type="date" name="fecha_emision" id="inputFechaEmisionIns" class="form-control form-control-sm exp-input">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted mb-1">Fecha de Vencimiento (1 Año)</label>
+                            <input type="date" name="fecha_vencimiento" id="inputFechaVencimientoIns" class="form-control form-control-sm exp-input">
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small text-muted">Descripción u Observación (Opcional)</label>
@@ -1067,6 +1181,50 @@
 @section('scripts')
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
+    function addOneYearDateStr(dateStr) {
+        if (!dateStr) return '';
+        const parts = dateStr.split('-');
+        if (parts.length !== 3) return '';
+        const y = parseInt(parts[0], 10) + 1;
+        return `${y}-${parts[1]}-${parts[2]}`;
+    }
+
+    function toggleCamposIns() {
+        const tipo = document.getElementById('selectTipoDocumento').value;
+        const grupo = document.getElementById('grupoFechasVigenciaIns');
+        const inputFile = document.getElementById('inputArchivoDoc');
+        const emision = document.getElementById('inputFechaEmisionIns');
+        const vencimiento = document.getElementById('inputFechaVencimientoIns');
+
+        if (tipo === 'documento_ins') {
+            grupo.style.display = 'flex';
+            inputFile.setAttribute('accept', '.pdf,application/pdf');
+            if (!emision.value) {
+                const hoy = new Date().toISOString().split('T')[0];
+                emision.value = hoy;
+                vencimiento.value = addOneYearDateStr(hoy);
+            }
+        } else {
+            grupo.style.display = 'none';
+            inputFile.removeAttribute('accept');
+        }
+    }
+
+    document.getElementById('selectTipoDocumento').addEventListener('change', toggleCamposIns);
+    document.getElementById('inputFechaEmisionIns').addEventListener('change', function() {
+        if (this.value) {
+            document.getElementById('inputFechaVencimientoIns').value = addOneYearDateStr(this.value);
+        }
+    });
+
+    function abrirModalIns() {
+        const selTipo = document.getElementById('selectTipoDocumento');
+        selTipo.value = 'documento_ins';
+        toggleCamposIns();
+        const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalSubirDoc'));
+        modal.show();
+    }
+
     // Subir documento vía AJAX
     document.getElementById('formSubirArchivo').addEventListener('submit', function(e) {
         e.preventDefault();
