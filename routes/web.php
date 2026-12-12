@@ -356,6 +356,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/boletas/enviar-enlace-firma', [BoletaController::class, 'enviarEnlaceFirma'])->name('boletas.enviar_enlace_firma');
         Route::post('/boletas/guardar-oficializar', [BoletaController::class, 'guardarOficializarBoleta'])->name('boletas.guardar_oficializar');
         Route::get('/boletas/{id}/procesar', [BoletaController::class, 'procesarBoleta'])->name('boletas.procesar');
+        Route::get('/boletas/{id}/editar', [BoletaController::class, 'editar'])->name('boletas.editar');
+        Route::post('/boletas/{id}/actualizar', [BoletaController::class, 'actualizar'])->name('boletas.actualizar');
         Route::post('/boletas/{id}/oficializar-firmada', [BoletaController::class, 'oficializarBoletaFirmada'])->name('boletas.oficializar_firmada');
         Route::get('/boletas/{id}/pdf', [BoletaController::class, 'verPdf'])->name('boletas.pdf');
         Route::post('/boletas/{id}/pago', [BoletaController::class, 'registrarPago'])->name('boletas.pago.store')->middleware('admin.role');

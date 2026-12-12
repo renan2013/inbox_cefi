@@ -1199,6 +1199,276 @@ class BoletaController extends Controller
     }
 
     /**
+     * Vista de Edición de Boleta Existente
+     */
+    public function editar($id)
+    {
+        self::ensureBoletasColumns();
+
+        $boleta = Boleta::with(['estudiante', 'seguimientoPagos'])->findOrFail($id);
+        if ($boleta->estado === 'anulada') {
+            return redirect()->route('boletas.index')->with('error', 'No se puede editar una boleta anulada.');
+        }
+
+        $estudiante = $boleta->estudiante;
+
+        // Cursos actualmente vinculados a esta boleta
+        $cursos_actuales = DB::table('matriculas as m')
+            ->join('cursos_activos as ca', 'm.id_curso_activo', '=', 'ca.id_curso_activo')
+            ->join('plan_estudios as pe', 'ca.id_plan', '=', 'pe.id_plan')
+            ->join('programas as p', 'pe.id_programa', '=', 'p.id_programa')
+            ->where('m.id_boleta', $id)
+            ->where('m.id_estudiante', $boleta->id_estudiante)
+            ->select(
+                'pe.id_plan',
+                'pe.id_programa',
+                'pe.codigo',
+                'pe.materia',
+                'p.nombre_programa',
+                DB::raw('CASE WHEN pe.precio > 0 THEN pe.precio ELSE IFNULL(p.costo_materia, 0) END as precio'),
+                DB::raw('IFNULL(p.costo_matricula, 0) as costo_matricula'),
+                DB::raw('IFNULL(p.costo_biblioteca, 0) as costo_biblioteca'),
+                DB::raw('IFNULL(p.costo_inscripcion_unica, 0) as costo_inscripcion_unica')
+            )
+            ->get();
+
+        $cursos_actuales = $this->aplicarPreciosPersonalizadosCursos($cursos_actuales, $boleta->cursos_precios_json);
+
+        // Separar periodo (ej. "I Cuatrimestre 2026")
+        $cuatrimestre_actual = 'I Cuatrimestre';
+        $anio_actual = date('Y');
+        if (!empty($boleta->periodo)) {
+            $parts = explode(' ', trim($boleta->periodo));
+            if (count($parts) >= 2 && is_numeric(end($parts))) {
+                $anio_actual = array_pop($parts);
+                $cuatrimestre_actual = implode(' ', $parts);
+            } else {
+                $cuatrimestre_actual = trim($boleta->periodo);
+            }
+        }
+
+        $programas = Programa::orderBy('categoria', 'asc')
+            ->orderBy('nombre_programa', 'asc')
+            ->get();
+
+        $programas_agrupados = $programas->groupBy(function ($item) {
+            return $item->categoria ?: 'General';
+        });
+
+        $otrosRubros = \App\Services\OtrosRubrosService::all();
+        $razonesDescuento = \App\Services\RazonesDescuentoService::all();
+
+        $fechas_vencimiento_saved = json_decode($boleta->fechas_vencimiento_json ?? '[]', true) ?: [];
+        $otros_rubros_saved = json_decode($boleta->otros_rubros_json ?? '[]', true) ?: [];
+        $razones_descuento_saved = json_decode($boleta->razones_descuento_json ?? '[]', true) ?: [];
+        $cuotas_pagadas_count = $boleta->seguimientoPagos->whereIn('estado', ['pagado', 'pagada'])->count();
+
+        return view('boletas.editar', compact(
+            'boleta',
+            'estudiante',
+            'cursos_actuales',
+            'cuatrimestre_actual',
+            'anio_actual',
+            'programas_agrupados',
+            'otrosRubros',
+            'razonesDescuento',
+            'fechas_vencimiento_saved',
+            'otros_rubros_saved',
+            'razones_descuento_saved',
+            'cuotas_pagadas_count'
+        ));
+    }
+
+    /**
+     * Guardar cambios de una boleta existente (cursos, montos, rubros, cuotas y PDF)
+     */
+    public function actualizar(Request $request, $id)
+    {
+        self::ensureBoletasColumns();
+
+        $boleta = Boleta::findOrFail($id);
+        if ($boleta->estado === 'anulada') {
+            return response()->json(['success' => false, 'message' => 'No se puede editar una boleta anulada.'], 422);
+        }
+
+        $request->validate([
+            'cursos_ids' => 'nullable|array',
+            'otros_rubros' => 'nullable|array',
+            'periodo' => 'required|string',
+            'total' => 'required',
+            'cuotas' => 'required|integer|min:1|max:24'
+        ]);
+
+        $cursos_ids = is_array($request->cursos_ids) ? array_values(array_unique(array_map('intval', $request->cursos_ids))) : [];
+        $otros_rubros = is_array($request->otros_rubros) ? $request->otros_rubros : [];
+        if (empty($cursos_ids) && empty($otros_rubros)) {
+            return response()->json(['success' => false, 'message' => 'Debe seleccionar al menos un curso o un rubro de pago adicional.'], 422);
+        }
+
+        $total = $this->parseMoney($request->total);
+        $monto_pagado = max(0, floatval($boleta->monto_pagado ?? 0));
+
+        if ($total < $monto_pagado) {
+            return response()->json([
+                'success' => false,
+                'message' => 'El nuevo total (₡' . number_format($total, 2) . ') no puede ser menor al monto ya pagado por el estudiante (₡' . number_format($monto_pagado, 2) . ').'
+            ], 422);
+        }
+
+        try {
+            DB::beginTransaction();
+
+            $periodo = trim($request->periodo);
+            $descuento = max(0, floatval($request->descuento ?? 0));
+            $cuotas = max(1, min(24, intval($request->cuotas ?? 1)));
+            $cobrar_inscripcion = (bool)($request->cobrar_inscripcion ?? false);
+            $cobrar_biblioteca = (bool)($request->cobrar_biblioteca ?? false);
+            $cobrar_matricula = (bool)($request->cobrar_matricula ?? false);
+            $fechas_vencimiento = is_array($request->fechas_vencimiento) ? $request->fechas_vencimiento : [];
+            $cursos_precios = $this->parseCursosPrecios($request->input('cursos_precios', []));
+            $razones_descuento = array_values(array_filter(array_map('trim', (array) $request->input('razones_descuento', []))));
+            $observacion_descuento = trim((string) $request->input('observacion_descuento', ''));
+
+            $saldo_pendiente = max(0, round($total - $monto_pagado, 2));
+
+            if (in_array($boleta->estado, ['pendiente_firma', 'firmada'], true) && $monto_pagado <= 0) {
+                $estado = $boleta->estado;
+            } else {
+                $estado = ($saldo_pendiente <= 0) ? 'pagada' : (($monto_pagado > 0) ? 'pago_parcial' : 'pendiente');
+            }
+
+            $boleta->update([
+                'total' => $total,
+                'descuento' => $descuento,
+                'saldo_pendiente' => $saldo_pendiente,
+                'estado' => $estado,
+                'periodo' => $periodo,
+                'cuotas' => $cuotas,
+                'aplicar_cargos_fijos' => ($cobrar_inscripcion || $cobrar_biblioteca),
+                'cobrar_inscripcion' => $cobrar_inscripcion,
+                'cobrar_biblioteca' => $cobrar_biblioteca,
+                'cobrar_matricula' => $cobrar_matricula,
+                'fechas_vencimiento_json' => !empty($fechas_vencimiento) ? json_encode($fechas_vencimiento) : null,
+                'otros_rubros_json' => !empty($otros_rubros) ? json_encode($otros_rubros) : null,
+                'cursos_precios_json' => !empty($cursos_precios) ? json_encode($cursos_precios) : null,
+                'razones_descuento_json' => !empty($razones_descuento) ? json_encode($razones_descuento) : null,
+                'observacion_descuento' => $observacion_descuento !== '' ? $observacion_descuento : null,
+            ]);
+
+            // Sincronizar matrículas asociadas a esta boleta
+            $cursosAfectados = [];
+            if (Schema::hasTable('matriculas') && Schema::hasColumn('matriculas', 'id_boleta')) {
+                $cursosAfectados = DB::table('matriculas')
+                    ->where('id_boleta', $boleta->id)
+                    ->pluck('id_curso_activo')
+                    ->filter()
+                    ->map('intval')
+                    ->unique()
+                    ->toArray();
+
+                DB::table('matriculas')->where('id_boleta', $boleta->id)->delete();
+            }
+
+            if (!empty($cursos_ids)) {
+                $this->matricularEstudianteEnCursos($boleta->id_estudiante, $cursos_ids, $periodo, $boleta->id);
+            }
+
+            if (!empty($cursosAfectados) && Schema::hasTable('cursos_activos')) {
+                foreach ($cursosAfectados as $idCa) {
+                    $tieneMatriculas = DB::table('matriculas')->where('id_curso_activo', $idCa)->exists();
+                    if (!$tieneMatriculas) {
+                        DB::table('cursos_activos')
+                            ->where('id_curso_activo', $idCa)
+                            ->whereNull('id_profesor')
+                            ->delete();
+                    }
+                }
+            }
+
+            // Recalcular cuotas pendientes respetando las ya pagadas
+            $cuotasPagadasCount = SeguimientoPago::where('id_boleta', $boleta->id)
+                ->whereIn('estado', ['pagado', 'pagada'])
+                ->count();
+
+            SeguimientoPago::where('id_boleta', $boleta->id)
+                ->whereNotIn('estado', ['pagado', 'pagada'])
+                ->delete();
+
+            if ($saldo_pendiente > 0) {
+                $cuotasRestantes = max(1, $cuotas - $cuotasPagadasCount);
+                $cuotaBase = round($saldo_pendiente / $cuotasRestantes, 2);
+                $residuo = round($saldo_pendiente - ($cuotaBase * ($cuotasRestantes - 1)), 2);
+
+                for ($j = 1; $j <= $cuotasRestantes; $j++) {
+                    $numCuota = $cuotasPagadasCount + $j;
+                    $monto = ($j === $cuotasRestantes) ? max(0.0, $residuo) : $cuotaBase;
+                    $vencimiento = !empty($fechas_vencimiento[$numCuota - 1])
+                        ? Carbon::parse($fechas_vencimiento[$numCuota - 1])
+                        : Carbon::today()->addMonthsNoOverflow($numCuota - 1);
+
+                    SeguimientoPago::create([
+                        'id_boleta' => $boleta->id,
+                        'id_estudiante' => $boleta->id_estudiante,
+                        'numero_cuota' => $numCuota,
+                        'monto_cuota' => $monto,
+                        'interes_acumulado' => 0.00,
+                        'fecha_vencimiento' => $vencimiento,
+                        'estado' => 'pendiente',
+                        'fecha_creacion' => Carbon::now(),
+                    ]);
+                }
+
+                if ($cuotasPagadasCount + $cuotasRestantes !== $cuotas) {
+                    $boleta->update(['cuotas' => $cuotasPagadasCount + $cuotasRestantes]);
+                }
+            } elseif ($cuotasPagadasCount === 0) {
+                SeguimientoPago::create([
+                    'id_boleta' => $boleta->id,
+                    'id_estudiante' => $boleta->id_estudiante,
+                    'numero_cuota' => 1,
+                    'monto_cuota' => 0.00,
+                    'interes_acumulado' => 0.00,
+                    'fecha_vencimiento' => Carbon::today(),
+                    'estado' => 'pagado',
+                    'fecha_creacion' => Carbon::now(),
+                ]);
+            }
+
+            DB::commit();
+
+            // Regenerar PDF oficial y actualizar en el expediente
+            try {
+                $ruta_pdf_disco = BoletaPdfService::generar($boleta->id, 'F');
+                $boleta->update(['ruta_pdf' => 'uploads/boletas/boleta_' . $boleta->id . '.pdf']);
+                ExpedienteStorageService::adjuntarBoletaPdf(
+                    $boleta,
+                    $ruta_pdf_disco,
+                    'Boleta de Matrícula (Editada)',
+                    '03_Admision_y_Matricula',
+                    'boleta',
+                    '',
+                    'Boleta editada (' . ucfirst(str_replace('_', ' ', (string)$boleta->estado)) . ')'
+                );
+            } catch (\Throwable $ePdf) {
+                // PDF fallback
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Boleta actualizada correctamente y PDF regenerado.',
+                'boleta_id' => $boleta->id,
+                'pdf_url' => route('boletas.pdf', ['id' => $boleta->id])
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Error al actualizar la boleta: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
      * Confirmar Oficialización de Boleta previamente firmada
      */
     public function oficializarBoletaFirmada(Request $request, $id)

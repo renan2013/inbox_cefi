@@ -474,6 +474,12 @@
                                         </a>
 
                                         @if ($boleta->estado !== 'anulada')
+                                            <a href="{{ route('boletas.editar', $boleta->id) }}" class="btn btn-sm btn-outline-secondary" title="Editar Cursos, Montos y Parámetros de Boleta">
+                                                <i class="bi bi-pencil-square"></i>
+                                            </a>
+                                        @endif
+
+                                        @if ($boleta->estado !== 'anulada')
                                             <button type="button" class="btn btn-sm btn-outline-info btn-enviar-wa-boleta" 
                                                 data-id="{{ $boleta->id }}" 
                                                 data-numero="{{ $boleta->numero_boleta }}" 
