@@ -114,6 +114,41 @@
             border-color: #f8fafc;
         }
 
+        .fondo-summary-card {
+            background-color: var(--card-dark);
+            border: 1px solid var(--border-dark);
+            border-radius: 1rem;
+            padding: 1rem 1.15rem;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+        }
+
+        .fondo-summary-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+        }
+
+        .fondo-summary-amount {
+            color: #0f172a;
+            font-size: 1.05rem;
+            font-weight: 700;
+        }
+
+        .fondo-summary-sub {
+            color: #64748b;
+            font-size: 0.74rem;
+        }
+
+        body.dark-mode .fondo-summary-amount,
+        [data-bs-theme="dark"] .fondo-summary-amount {
+            color: #f8fafc;
+        }
+
+        body.dark-mode .fondo-summary-sub,
+        [data-bs-theme="dark"] .fondo-summary-sub {
+            color: #94a3b8;
+        }
+
         /* Pagination design override */
         .pagination {
             margin-bottom: 0;
@@ -313,32 +348,32 @@
             <div class="row g-3 mb-4">
                 @php
                     $fondoStyles = [
-                        'Virtual' => ['icon' => 'bi-laptop', 'color' => '#38bdf8'],
-                        'Presencial' => ['icon' => 'bi-building', 'color' => '#34d399'],
-                        'Diplomado' => ['icon' => 'bi-award', 'color' => '#a78bfa'],
-                        'Viajes' => ['icon' => 'bi-airplane', 'color' => '#fbbf24'],
-                        'Sin asignar' => ['icon' => 'bi-question-circle', 'color' => '#94a3b8'],
+                        'Virtual' => ['icon' => 'bi-laptop', 'color' => '#0284c7'],
+                        'Presencial' => ['icon' => 'bi-building', 'color' => '#059669'],
+                        'Diplomado' => ['icon' => 'bi-award', 'color' => '#7c3aed'],
+                        'Viajes' => ['icon' => 'bi-airplane', 'color' => '#d97706'],
+                        'Sin asignar' => ['icon' => 'bi-question-circle', 'color' => '#64748b'],
                     ];
                 @endphp
                 @foreach ($resumen_fondos as $fondoNombre => $datosFondo)
                     @if ($fondoNombre !== 'Sin asignar' || $datosFondo['cantidad'] > 0)
                         @php
-                            $st = $fondoStyles[$fondoNombre] ?? ['icon' => 'bi-folder', 'color' => '#94a3b8'];
+                            $st = $fondoStyles[$fondoNombre] ?? ['icon' => 'bi-folder', 'color' => '#64748b'];
                             $filtroVal = $fondoNombre === 'Sin asignar' ? 'sin_asignar' : $fondoNombre;
                             $isSelected = request('rubro_ingreso') === $filtroVal;
                         @endphp
                         <div class="col-6 col-md">
                             <a href="{{ route('boletas.index', array_merge(request()->except('page'), ['rubro_ingreso' => $isSelected ? '' : $filtroVal])) }}"
-                               class="text-decoration-none d-block p-3 rounded-4 h-100"
-                               style="background: rgba(15, 23, 42, 0.75); border: 1px solid {{ $isSelected ? $st['color'] : 'rgba(148,163,184,0.2)' }};">
+                               class="text-decoration-none d-block h-100 fondo-summary-card"
+                               style="{{ $isSelected ? 'border-color: ' . $st['color'] . '; border-width: 2px;' : '' }}">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <span class="fw-bold small" style="color: {{ $st['color'] }};">
                                         <i class="bi {{ $st['icon'] }} me-1"></i>{{ $fondoNombre }}
                                     </span>
-                                    <span class="badge bg-secondary bg-opacity-25 text-white-50">{{ $datosFondo['cantidad'] }}</span>
+                                    <span class="badge rounded-pill" style="background: rgba(100, 116, 139, 0.14); color: {{ $st['color'] }};">{{ $datosFondo['cantidad'] }}</span>
                                 </div>
-                                <div class="fw-bold text-white" style="font-size: 1rem;">₡{{ number_format($datosFondo['recaudado'], 2) }}</div>
-                                <div class="text-white-50" style="font-size: 0.72rem;">
+                                <div class="fondo-summary-amount">₡{{ number_format($datosFondo['recaudado'], 2) }}</div>
+                                <div class="fondo-summary-sub">
                                     Facturado: ₡{{ number_format($datosFondo['facturado'], 2) }}
                                 </div>
                             </a>
@@ -536,11 +571,13 @@
                                         @endif
 
                                         @if ($boleta->estado !== 'anulada')
-                                            <button type="button" class="btn btn-sm btn-outline-info btn-enviar-wa-boleta" 
+                                            @php $waHabilitado = config('modules.modules.whatsapp_n8n', false); @endphp
+                                            <button type="button"
+                                                class="btn btn-sm {{ $waHabilitado ? 'btn-outline-info btn-enviar-wa-boleta' : 'btn-outline-secondary opacity-50 btn-wa-bloqueado' }}"
                                                 data-id="{{ $boleta->id }}" 
                                                 data-numero="{{ $boleta->numero_boleta }}" 
                                                 data-estudiante="{{ $boleta->estudiante->nombre ?? '' }} {{ $boleta->estudiante->apellidos ?? '' }}" 
-                                                title="Notificar Boleta por WhatsApp">
+                                                title="{{ $waHabilitado ? 'Notificar Boleta por WhatsApp' : 'Acceso no permitido — Servicio de WhatsApp no contratado' }}">
                                                 <i class="bi bi-whatsapp"></i>
                                             </button>
                                         @endif
@@ -870,6 +907,19 @@
                                 });
                             }
                         }
+                    });
+                });
+            });
+
+            // Botón de WhatsApp bloqueado cuando el módulo no está contratado
+            document.querySelectorAll('.btn-wa-bloqueado').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Acceso no permitido',
+                        text: 'El servicio de envío de notificaciones por WhatsApp no está habilitado en tu suscripción actual. Contacta a soporte para activarlo.',
+                        confirmButtonColor: '#64748b',
+                        confirmButtonText: 'Entendido'
                     });
                 });
             });
