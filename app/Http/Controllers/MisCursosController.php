@@ -144,12 +144,29 @@ class MisCursosController extends Controller
      */
     public function guardarNotas(Request $request, $id)
     {
+        $curso = CursoActivo::findOrFail($id);
+
+        $es_admin = (Auth::user()->id_rol == 1);
+        $es_prof_titular = (Auth::id() == $curso->id_profesor);
+        $es_docente = (Auth::user()->id_rol == 4 || Auth::user()->id_rol == 2);
+        $es_registro = !empty(Auth::user()->ver_menu_registro);
+
+        if (!$es_admin && !$es_prof_titular && !$es_docente && !$es_registro) {
+            return redirect()->route('mis_cursos.ver', $id)->with('error', 'No tienes permisos para modificar las calificaciones de este curso.');
+        }
+
+        if ((int)($curso->check_acta ?? 0) === 1) {
+            return redirect()->route('mis_cursos.ver', $id)->with('error', 'El acta de este curso ya se encuentra sellada y no permite modificar calificaciones.');
+        }
+
         $notas_parciales = $request->input('notas_parciales', []);
 
         foreach ($notas_parciales as $id_matricula => $rubros) {
-            $nota_final = 0;
+            $nota_final = 0.0;
+            $tiene_alguna = false;
             foreach ($rubros as $id_rubro => $valor) {
                 if ($valor !== null && $valor !== '') {
+                    $valor_num = floatval($valor);
                     $check = DB::table('notas_rubros')
                         ->where('id_matricula', $id_matricula)
                         ->where('id_rubro', $id_rubro)
@@ -158,22 +175,27 @@ class MisCursosController extends Controller
                     if ($check) {
                         DB::table('notas_rubros')
                             ->where('id_nota_rubro', $check->id_nota_rubro)
-                            ->update(['calificacion_obtenida' => $valor]);
+                            ->update(['calificacion_obtenida' => $valor_num]);
                     } else {
                         DB::table('notas_rubros')->insert([
                             'id_matricula' => $id_matricula,
                             'id_rubro' => $id_rubro,
-                            'calificacion_obtenida' => $valor
+                            'calificacion_obtenida' => $valor_num
                         ]);
                     }
-                    $nota_final += floatval($valor);
+                    $nota_final += $valor_num;
+                    $tiene_alguna = true;
                 }
             }
 
-            // Actualizar nota final en matricula
-            DB::table('matriculas')
-                ->where('id_matricula', $id_matricula)
-                ->update(['calificacion' => $nota_final]);
+            if ($tiene_alguna) {
+                $nota_final = round($nota_final, 0, PHP_ROUND_HALF_UP);
+                // Actualizar nota final en matricula
+                DB::table('matriculas')
+                    ->where('id_matricula', $id_matricula)
+                    ->where('id_curso_activo', $id)
+                    ->update(['calificacion' => $nota_final]);
+            }
         }
 
         return redirect()->route('mis_cursos.ver', $id)->with('success', 'Calificaciones guardadas con éxito.');
@@ -184,6 +206,21 @@ class MisCursosController extends Controller
      */
     public function enviarNotaIndividual(Request $request, $id)
     {
+        $curso = CursoActivo::findOrFail($id);
+
+        $es_admin = (Auth::user()->id_rol == 1);
+        $es_prof_titular = (Auth::id() == $curso->id_profesor);
+        $es_docente = (Auth::user()->id_rol == 4 || Auth::user()->id_rol == 2);
+        $es_registro = !empty(Auth::user()->ver_menu_registro);
+
+        if (!$es_admin && !$es_prof_titular && !$es_docente && !$es_registro) {
+            return response()->json(['success' => false, 'message' => 'No tienes permisos para enviar calificaciones de este curso.'], 403);
+        }
+
+        if ((int)($curso->check_acta ?? 0) === 1) {
+            return response()->json(['success' => false, 'message' => 'El acta de este curso ya se encuentra sellada y no permite reenvíos individuales.'], 403);
+        }
+
         $id_matricula = $request->input('id_matricula');
 
         // Obtener datos
@@ -192,6 +229,7 @@ class MisCursosController extends Controller
             ->join('cursos_activos', 'matriculas.id_curso_activo', '=', 'cursos_activos.id_curso_activo')
             ->join('plan_estudios', 'cursos_activos.id_plan', '=', 'plan_estudios.id_plan')
             ->where('matriculas.id_matricula', $id_matricula)
+            ->where('matriculas.id_curso_activo', $id)
             ->select('usuarios.email', 'usuarios.nombre', 'usuarios.apellidos', 'matriculas.calificacion', 'matriculas.id_curso_activo', 'cursos_activos.id_plan', 'plan_estudios.materia', 'plan_estudios.codigo')
             ->first();
 
@@ -233,7 +271,7 @@ class MisCursosController extends Controller
             Mail::to($matricula->email)->send(new GradeMail(
                 $destinatarioNombre,
                 $cursoNombre,
-                $matricula->calificacion,
+                round((float)$matricula->calificacion, 0, PHP_ROUND_HALF_UP),
                 $gradeDetails
             ));
 
@@ -734,6 +772,13 @@ class MisCursosController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'No tienes permisos para sincronizar las calificaciones de este curso.'
+            ], 403);
+        }
+
+        if ((int)($curso->check_acta ?? 0) === 1) {
+            return response()->json([
+                'success' => false,
+                'message' => 'El acta de este curso ya se encuentra sellada y no permite sincronizar calificaciones.'
             ], 403);
         }
 
@@ -1606,6 +1651,16 @@ class MisCursosController extends Controller
      */
     public function generarActaPdf($id)
     {
+        $curso = CursoActivo::findOrFail($id);
+        $es_admin = (Auth::user()->id_rol == 1);
+        $es_prof_titular = (Auth::id() == $curso->id_profesor);
+        $es_docente = (Auth::user()->id_rol == 4 || Auth::user()->id_rol == 2);
+        $es_registro = !empty(Auth::user()->ver_menu_registro);
+
+        if (!$es_admin && !$es_prof_titular && !$es_docente && !$es_registro) {
+            abort(403, 'No tienes permisos para generar el acta de este curso.');
+        }
+
         return \App\Services\ActaOficialPdfService::generar((int)$id);
     }
 
@@ -1634,6 +1689,19 @@ class MisCursosController extends Controller
     {
         try {
             $curso = CursoActivo::with(['planEstudio.programa', 'profesor'])->findOrFail($id);
+
+            $es_admin = (Auth::user()->id_rol == 1);
+            $es_prof_titular = (Auth::id() == $curso->id_profesor);
+            $es_docente = (Auth::user()->id_rol == 4 || Auth::user()->id_rol == 2);
+            $es_registro = !empty(Auth::user()->ver_menu_registro);
+
+            if (!$es_admin && !$es_prof_titular && !$es_docente && !$es_registro) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No tienes permisos para remitir el acta de este curso.'
+                ], 403);
+            }
+
             $pdfPath = \App\Services\ActaOficialPdfService::generar((int)$id, 'F');
 
             $institucion = config('cliente.nombre_legal', config('cliente.nombre', 'CEFI'));

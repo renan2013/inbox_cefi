@@ -34,17 +34,28 @@
     <div class="card border-0 shadow-sm rounded-4 mb-4" style="background: var(--card-dark);">
         <div class="card-body p-3">
             <form method="GET" action="{{ route('registro.repositorio_actas') }}" class="row g-2 align-items-end">
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label small fw-bold text-muted mb-1">Buscar Curso / Código / Docente</label>
                     <input type="text" name="q" value="{{ $filtroBusqueda }}" class="form-control form-control-sm" placeholder="Ej: Fotografía, TDG-IA01...">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label small fw-bold text-muted mb-1">Programa / Carrera</label>
                     <select name="programa" class="form-select form-select-sm">
                         <option value="">Todos los programas</option>
                         @foreach($programas as $prog)
                             <option value="{{ $prog->id_programa }}" {{ (string)$filtroPrograma === (string)$prog->id_programa ? 'selected' : '' }}>
                                 {{ $prog->nombre_programa }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold text-muted mb-1">Período</label>
+                    <select name="periodo" class="form-select form-select-sm">
+                        <option value="">Todos</option>
+                        @foreach($periodos as $per)
+                            <option value="{{ $per }}" {{ (string)$filtroPeriodo === (string)$per ? 'selected' : '' }}>
+                                {{ $per }}
                             </option>
                         @endforeach
                     </select>

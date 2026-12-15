@@ -21,6 +21,10 @@ class MoodleGradebookService
         // 1. Obtener datos del curso activo
         $curso = CursoActivo::with(['planEstudio', 'profesor'])->findOrFail($id_curso);
 
+        if ((int)($curso->check_acta ?? 0) === 1) {
+            throw new \Exception("El acta de este curso ya se encuentra sellada (cerrada) y no permite sincronizar ni modificar calificaciones.");
+        }
+
         $moodle_course_id = intval($curso->id_moodle ?? ($curso->moodle_course_id ?? 0));
         if ($moodle_course_id <= 0) {
             throw new Exception("Este curso aún no tiene un Aula Virtual sincronizada en Moodle (ID de curso Moodle ausente). Por favor sincronice el curso primero con el botón de Moodle.");
@@ -102,7 +106,23 @@ class MoodleGradebookService
         // Helper de normalización para comparación de textos
         $normalizar = function ($str) {
             $str = mb_strtolower(trim((string)$str), 'UTF-8');
-            return str_replace(['á', 'é', 'í', 'ó', 'ú', 'ñ', '.'], ['a', 'e', 'i', 'o', 'u', 'n', ''], $str);
+            $str = str_replace(['á', 'é', 'í', 'ó', 'ú', 'ñ', '.'], ['a', 'e', 'i', 'o', 'u', 'n', ''], $str);
+            $str = preg_replace('/\s*\d+(?:[.,]\d+)?\s*(?:pts?|puntos?)\b/i', '', $str);
+            return trim(preg_replace('/\s+/', ' ', $str));
+        };
+
+        $singularizar = function ($str) {
+            $palabras = explode(' ', trim((string)$str));
+            $res = [];
+            foreach ($palabras as $p) {
+                if (strlen($p) >= 4) {
+                    $p = preg_replace('/(es|s)$/i', '', $p);
+                }
+                if ($p !== '') {
+                    $res[] = $p;
+                }
+            }
+            return implode(' ', $res);
         };
 
         $alumnos_procesados = 0;
@@ -140,50 +160,78 @@ class MoodleGradebookService
             $suma_final_obtenida = 0.0;
             $notas_del_alumno = [];
 
+            // Asignar cada actividad de Moodle al único rubro más específico
+            $rubro_grades = [];
+            if (!empty($moodle_student['grades'])) {
+                foreach ($moodle_student['grades'] as $item_id => $grade_info) {
+                    if (($grade_info['itemtype'] ?? '') === 'course') continue;
+                    if (isset($grade_info['grademax']) && floatval($grade_info['grademax']) <= 0) continue;
+
+                    $item_name_norm = $normalizar($grade_info['itemname'] ?? '');
+                    if ($item_name_norm === '' || preg_match('/\bforo completo$/i', $item_name_norm)) {
+                        continue;
+                    }
+                    $item_name_sing = $singularizar($item_name_norm);
+
+                    $best_rubro_id = null;
+                    $best_score = 0;
+
+                    foreach ($rubros as $rubro) {
+                        $id_rubro = $rubro['id_rubro'];
+                        $rubro_nombre_norm = $normalizar($rubro['rubro']);
+                        $rubro_nombre_sing = $singularizar($rubro_nombre_norm);
+                        $tipo_moodle_rubro = $normalizar($rubro['tipo_moodle'] ?? '');
+                        $tipo_moodle_sing = $singularizar($tipo_moodle_rubro);
+
+                        $score = 0;
+
+                        // 1. Frase completa o singular substring
+                        if ($rubro_nombre_norm !== '' && (
+                            strpos($item_name_norm, $rubro_nombre_norm) !== false ||
+                            strpos($rubro_nombre_norm, $item_name_norm) !== false ||
+                            ($rubro_nombre_sing !== '' && (strpos($item_name_sing, $rubro_nombre_sing) !== false || strpos($rubro_nombre_sing, $item_name_sing) !== false))
+                        )) {
+                            $score = max($score, 1000 + strlen($rubro_nombre_norm));
+                        }
+
+                        // 2. Coincidencia por tipo_moodle
+                        if ($tipo_moodle_rubro !== '' && (
+                            strpos($item_name_norm, $tipo_moodle_rubro) !== false ||
+                            ($tipo_moodle_sing !== '' && strpos($item_name_sing, $tipo_moodle_sing) !== false)
+                        )) {
+                            $score = max($score, 500 + strlen($tipo_moodle_rubro));
+                        }
+
+                        // 3. Palabras clave (>= 4 caracteres)
+                        $keywords = explode(' ', $rubro_nombre_norm);
+                        foreach ($keywords as $kw) {
+                            $kw_sing = $singularizar($kw);
+                            if (strlen($kw) >= 4 && (strpos($item_name_norm, $kw) !== false || ($kw_sing !== '' && strpos($item_name_sing, $kw_sing) !== false))) {
+                                $score = max($score, 100 + strlen($kw));
+                            }
+                        }
+
+                        if ($score > $best_score) {
+                            $best_score = $score;
+                            $best_rubro_id = $id_rubro;
+                        }
+                    }
+
+                    if ($best_rubro_id !== null && $best_score > 0) {
+                        // Tratar entregas vacías (percentage === null) como 0.0
+                        $pct = (isset($grade_info['percentage']) && $grade_info['percentage'] !== null)
+                            ? floatval($grade_info['percentage'])
+                            : 0.0;
+                        $rubro_grades[$best_rubro_id][] = $pct;
+                    }
+                }
+            }
+
             // Mapear cada rubro del sílabo
             foreach ($rubros as $rubro) {
                 $id_rubro = $rubro['id_rubro'];
                 $porcentaje_max = $rubro['porcentaje'];
-                $rubro_nombre_norm = $normalizar($rubro['rubro']);
-                $tipo_moodle_rubro = strtolower(trim($rubro['tipo_moodle']));
-
-                $calificaciones_coincidentes = [];
-
-                if (!empty($moodle_student['grades'])) {
-                    foreach ($moodle_student['grades'] as $item_id => $grade_info) {
-                        if (($grade_info['itemtype'] ?? '') === 'course') continue;
-
-                        $item_name_norm = $normalizar($grade_info['itemname'] ?? '');
-                        $es_coincidencia = false;
-
-                        // 1. Por tipo de actividad Moodle
-                        if (!empty($tipo_moodle_rubro) && strpos($item_name_norm, $tipo_moodle_rubro) !== false) {
-                            $es_coincidencia = true;
-                        }
-
-                        // 2. Por coincidencia exacta o substring del rubro
-                        if (!$es_coincidencia) {
-                            if (strpos($item_name_norm, $rubro_nombre_norm) !== false || strpos($rubro_nombre_norm, $item_name_norm) !== false) {
-                                $es_coincidencia = true;
-                            }
-                        }
-
-                        // 3. Por palabras clave
-                        if (!$es_coincidencia) {
-                            $keywords = explode(' ', $rubro_nombre_norm);
-                            foreach ($keywords as $kw) {
-                                if (strlen($kw) >= 4 && strpos($item_name_norm, $kw) !== false) {
-                                    $es_coincidencia = true;
-                                    break;
-                                }
-                            }
-                        }
-
-                        if ($es_coincidencia && isset($grade_info['percentage']) && $grade_info['percentage'] !== null) {
-                            $calificaciones_coincidentes[] = floatval($grade_info['percentage']);
-                        }
-                    }
-                }
+                $calificaciones_coincidentes = $rubro_grades[$id_rubro] ?? [];
 
                 $nota_obtenida_rubro = 0.0;
 
@@ -217,8 +265,8 @@ class MoodleGradebookService
                 $notas_insertadas++;
             }
 
-            // Actualizar nota final oficial en matriculas
-            $suma_final_obtenida = round($suma_final_obtenida, 2);
+            // Actualizar nota final oficial en matriculas (redondeada al entero más cercano)
+            $suma_final_obtenida = round($suma_final_obtenida, 0, PHP_ROUND_HALF_UP);
             DB::table('matriculas')
                 ->where('id_matricula', $id_mat)
                 ->update(['calificacion' => $suma_final_obtenida]);

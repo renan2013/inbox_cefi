@@ -361,12 +361,20 @@
                 <div id="collapseNotas" class="accordion-collapse collapse" data-bs-parent="#accordionGestionCurso">
                     <div class="accordion-body p-0">
                         <div class="px-4 py-3 border-bottom border-secondary d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            @php
+                                $actaSellada = ((int)($curso->check_acta ?? 0) === 1);
+                            @endphp
                             <span class="text-white-50 small">
-                                <i class="bi bi-info-circle me-1"></i> Ingrese las notas por rubro. El sistema calcula el total y habilita el envío automático.
+                                @if ($actaSellada)
+                                    <span class="badge bg-warning text-dark me-2"><i class="bi bi-lock-fill me-1"></i> Acta Sellada</span>
+                                    El acta final ya fue remitida; las calificaciones están bloqueadas.
+                                @else
+                                    <i class="bi bi-info-circle me-1"></i> Ingrese las notas por rubro. El sistema calcula el total y habilita el envío automático.
+                                @endif
                             </span>
                             <div class="d-flex gap-2">
                                 @if (\App\Services\ModuleService::isEnabled('moodle_sync'))
-                                    <button type="button" id="btnSincronizarNotasMoodle" class="btn btn-success btn-sm text-white rounded-pill px-3 shadow-sm fw-bold" onclick="sincronizarNotasMoodle({{ $curso->id_curso_activo }})" title="Importar calificaciones directamente desde Moodle Virtual">
+                                    <button type="button" id="btnSincronizarNotasMoodle" class="btn btn-success btn-sm text-white rounded-pill px-3 shadow-sm fw-bold {{ $actaSellada ? 'opacity-50' : '' }}" {{ $actaSellada ? 'disabled' : '' }} onclick="sincronizarNotasMoodle({{ $curso->id_curso_activo }})" title="{{ $actaSellada ? 'Acta sellada: sincronización bloqueada' : 'Importar calificaciones directamente desde Moodle Virtual' }}">
                                         <i class="bi bi-mortarboard-fill me-1"></i> Sincronizar Moodle
                                     </button>
                                 @else
@@ -374,7 +382,7 @@
                                         <i class="bi bi-mortarboard-fill me-1"></i> Sincronizar Moodle
                                     </button>
                                 @endif
-                                <button type="submit" id="btnGuardarTodasNotas" form="formNotas" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm" style="background-color: var(--primary); border: none;">
+                                <button type="submit" id="btnGuardarTodasNotas" form="formNotas" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm {{ $actaSellada ? 'opacity-50' : '' }}" {{ $actaSellada ? 'disabled' : '' }} style="background-color: var(--primary); border: none;">
                                     <i class="bi bi-save2-fill me-1"></i> Guardar Cambios
                                 </button>
                                 <button type="button" id="btnNotificarTodos" class="btn btn-warning btn-sm text-dark rounded-pill px-3 shadow-sm fw-bold" onclick="notificarNotasTodos()">
@@ -433,17 +441,21 @@
                                                 @foreach ($rubros as $r)
                                                     @php $val = $notas[$alum->id_matricula][$r->id_rubro] ?? ''; @endphp
                                                     <td class="p-1">
-                                                        <input type="number" step="0.5" min="0" max="{{ $r->porcentaje }}" 
+                                                        <input type="number" step="0.01" min="0" max="{{ $r->porcentaje }}" 
                                                             name="notas_parciales[{{ $alum->id_matricula }}][{{ $r->id_rubro }}]" 
                                                             class="form-control form-control-sm input-nota-modern" 
                                                             data-porcentaje="{{ $r->porcentaje }}"
                                                             data-matricula="{{ $alum->id_matricula }}"
-                                                            value="{{ $val }}">
+                                                            value="{{ $val }}"
+                                                            {{ $actaSellada ? 'disabled' : '' }}>
                                                     </td>
                                                 @endforeach
                                                 <td class="bg-primary bg-opacity-10 fw-bold fs-5">
-                                                    <span id="total_{{ $alum->id_matricula }}" class="{{ !$todas_notas_completas ? 'text-white-50' : (($nota_final_calc >= 70) ? 'text-success' : 'text-danger') }}">
-                                                        {{ number_format($nota_final_calc, 2) }}
+                                                    @php
+                                                        $nota_final_redondeada = round($nota_final_calc, 0, PHP_ROUND_HALF_UP);
+                                                    @endphp
+                                                    <span id="total_{{ $alum->id_matricula }}" class="{{ !$todas_notas_completas ? 'text-white-50' : (($nota_final_redondeada >= 70) ? 'text-success' : 'text-danger') }}">
+                                                        {{ number_format($nota_final_redondeada, 0) }}
                                                     </span>
                                                 </td>
                                                 <td>
@@ -1262,9 +1274,9 @@
                     if (!isNaN(v)) total += v; else filaComp = false;
                 });
                 
-                total = Math.round((total + Number.EPSILON) * 100) / 100;
+                total = Math.round(total + 1e-9);
                 const dispT = document.getElementById(`total_${idMat}`);
-                dispT.innerText = total.toFixed(2);
+                dispT.innerText = total.toFixed(0);
                 const dispC = document.getElementById(`condicion_${idMat}`);
                 
                 if (!filaComp) {

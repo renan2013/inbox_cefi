@@ -14,11 +14,18 @@ class RepositorioActasController extends Controller
     public function index(Request $request)
     {
         $filtroAnio     = $request->input('anio', '');
+        $filtroPeriodo  = trim((string)$request->input('periodo', ''));
         $filtroPrograma = $request->input('programa', '');
         $filtroEstado   = $request->input('estado', 'todos');
         $filtroBusqueda = trim($request->input('q', ''));
 
         $programas = DB::table('programas')->orderBy('nombre_programa')->get();
+        $periodos = DB::table('cursos_activos')
+            ->whereNotNull('periodo')
+            ->whereRaw("TRIM(periodo) != ''")
+            ->selectRaw('DISTINCT TRIM(periodo) as periodo')
+            ->orderByDesc('periodo')
+            ->pluck('periodo');
 
         $query = DB::table('cursos_activos as ca')
             ->join('plan_estudios as pe', 'ca.id_plan', '=', 'pe.id_plan')
@@ -71,6 +78,9 @@ class RepositorioActasController extends Controller
                   ->orWhereYear('ca.fecha_inicio', $filtroAnio);
             });
         }
+        if ($filtroPeriodo !== '') {
+            $query->whereRaw('TRIM(ca.periodo) = ?', [$filtroPeriodo]);
+        }
         if ($filtroPrograma !== '') {
             $query->where('p.id_programa', (int)$filtroPrograma);
         }
@@ -93,7 +103,9 @@ class RepositorioActasController extends Controller
         return view('registro.repositorio_actas', compact(
             'actas',
             'programas',
+            'periodos',
             'filtroAnio',
+            'filtroPeriodo',
             'filtroPrograma',
             'filtroEstado',
             'filtroBusqueda'

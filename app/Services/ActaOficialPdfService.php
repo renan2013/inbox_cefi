@@ -403,15 +403,15 @@ class ActaOficialPdfService
             // Nota Final y Condición
             $tiene_nota = ($alum->calificacion !== null && $alum->calificacion !== '' && is_numeric($alum->calificacion));
             if ($tiene_nota) {
-                $calif = (float)$alum->calificacion;
-                $nota_final = number_format($calif, 2);
+                $calif = round((float)$alum->calificacion, 0, PHP_ROUND_HALF_UP);
+                $nota_final = number_format($calif, 0);
                 $cond = ($calif >= 70) ? 'APROBADO' : 'REPROBADO';
             } else {
                 $nota_final = '-';
                 $cond = 'OYENTE';
             }
 
-            if ($tiene_nota && $alum->calificacion >= 70) {
+            if ($tiene_nota && $calif >= 70) {
                 $pdf->SetFont('Arial', 'B', 7.5);
             }
             $pdf->Cell($w_final, 6.5, $nota_final, 1, 0, 'C');
