@@ -448,28 +448,28 @@
                                             <div class="col-md-3 col-6">
                                                 <label class="form-label small mb-1 fw-bold text-secondary">Horas Teóricas</label>
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" id="horas_teoricas" class="form-control bg-light text-center fw-bold" value="{{ $curso->planEstudio->horas_teoricas ?? 3 }}" readonly>
+                                                    <input type="number" step="0.5" id="horas_teoricas" class="form-control bg-light text-center fw-bold" value="{{ $curso->planEstudio->horas_teoricas ?? 3 }}" readonly>
                                                     <span class="input-group-text">hrs</span>
                                                 </div>
                                             </div>
                                             <div class="col-md-3 col-6">
                                                 <label class="form-label small mb-1 fw-bold text-secondary">Horas Prácticas</label>
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" id="horas_practicas" class="form-control bg-light text-center fw-bold" value="{{ $curso->planEstudio->horas_practicas ?? 1 }}" readonly>
+                                                    <input type="number" step="0.5" id="horas_practicas" class="form-control bg-light text-center fw-bold" value="{{ $curso->planEstudio->horas_practicas ?? 1 }}" readonly>
                                                     <span class="input-group-text">hrs</span>
                                                 </div>
                                             </div>
                                             <div class="col-md-3 col-6">
                                                 <label class="form-label small mb-1 fw-bold text-secondary">Estudio Independiente</label>
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" id="horas_independientes" class="form-control bg-light text-center fw-bold" value="{{ $curso->planEstudio->horas_independientes ?? 8 }}" readonly>
+                                                    <input type="number" step="0.5" id="horas_independientes" class="form-control bg-light text-center fw-bold" value="{{ $curso->planEstudio->horas_independientes ?? 8 }}" readonly>
                                                     <span class="input-group-text">hrs</span>
                                                 </div>
                                             </div>
                                             <div class="col-md-3 col-6">
                                                 <label class="form-label small mb-1 fw-bold text-primary">Total Horas / Sem.</label>
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" id="horas_totales" class="form-control text-center fw-bold text-primary bg-light border-primary" value="{{ $curso->planEstudio->horas_totales ?? 12 }}" readonly>
+                                                    <input type="number" step="0.5" id="horas_totales" class="form-control text-center fw-bold text-primary bg-light border-primary" value="{{ $curso->planEstudio->horas_totales ?? 12 }}" readonly>
                                                     <span class="input-group-text bg-primary text-white">hrs</span>
                                                 </div>
                                             </div>
@@ -782,22 +782,38 @@
 const IS_ADMIN = {{ Auth::user()->id_rol == 1 ? 'true' : 'false' }};
 let filaActualMoodle = null;
 
+function formatearHorasTextoSilabo(valor, sufijoSingular, sufijoPlural) {
+    const entero = Math.floor(valor + 0.0001);
+    const tieneMedia = Math.abs((valor - entero) - 0.5) < 0.05;
+    if (tieneMedia) {
+        if (entero === 0) return (`media hora ${sufijoSingular}`).trim();
+        const base = (entero === 1) ? '1 hora y media' : `${entero} horas y media`;
+        const suf = (entero === 1) ? sufijoSingular : sufijoPlural;
+        return (`${base} ${suf}`).trim();
+    }
+    if (entero === 1 && Math.abs(valor - 1) < 0.05) {
+        return (`1 hora ${sufijoSingular}`).trim();
+    }
+    return (`${entero} horas ${sufijoPlural}`).trim();
+}
+
 function calcularDistribucionHoras() {
     const teoEl = document.getElementById('horas_teoricas');
     const pracEl = document.getElementById('horas_practicas');
     const indEl = document.getElementById('horas_independientes');
     if (!teoEl || !pracEl || !indEl) return;
-    const teo = parseInt(teoEl.value) || 0;
-    const prac = parseInt(pracEl.value) || 0;
-    const ind = parseInt(indEl.value) || 0;
-    const tot = teo + prac + ind;
+    const teo = parseFloat(teoEl.value) || 0;
+    const prac = parseFloat(pracEl.value) || 0;
+    const ind = parseFloat(indEl.value) || 0;
+    const tot = Math.round((teo + prac + ind) * 10) / 10;
     const totEl = document.getElementById('horas_totales');
     if (totEl) totEl.value = tot;
-    const textoPrac = (prac === 1) ? "1 hora práctica" : `${prac} horas prácticas`;
-    const textoTeo = (teo === 1) ? "1 hora teórica" : `${teo} horas teóricas`;
-    const textoIndep = (ind === 1) ? "1 hora de estudio independiente" : `${ind} horas de estudio independiente`;
+    const textoTot = formatearHorasTextoSilabo(tot, '', '');
+    const textoTeo = formatearHorasTextoSilabo(teo, 'teórica', 'teóricas');
+    const textoPrac = formatearHorasTextoSilabo(prac, 'práctica', 'prácticas');
+    const textoIndep = formatearHorasTextoSilabo(ind, 'de estudio independiente', 'de estudio independiente');
     const distEl = document.getElementById('distribucion_horas');
-    if (distEl) distEl.value = `Este curso comprende un total de ${tot} horas distribuidas en ${textoTeo}, ${textoPrac} y ${textoIndep}.`;
+    if (distEl) distEl.value = `Este curso comprende un total de ${textoTot} distribuidas en ${textoTeo}, ${textoPrac} y ${textoIndep}.`;
 }
 
 function sincronizarSilabo() {

@@ -456,6 +456,7 @@ if (!function_exists('generarHtmlTareasMoodle')) {
                                                 'I Bimestre', 'II Bimestre', 'III Bimestre', 'IV Bimestre',
                                                 'V Bimestre', 'VI Bimestre',
                                                 'Módulo 1', 'Módulo 2', 'Módulo 3', 'Módulo 4', 'Módulo 5', 'Módulo 6',
+                                                'Módulo 7', 'Módulo 8', 'Módulo 9', 'Módulo 10', 'Módulo 11', 'Módulo 12',
                                                 'Mes', 'Semana', 'Seminario', 'Taller', 'Fecha Específica',
                                             ];
                                             $valPeriodo = old('cuatrimestre', $curso->cuatrimestre);
@@ -526,32 +527,62 @@ if (!function_exists('generarHtmlTareasMoodle')) {
                                         <i class="bi bi-clock-history text-primary"></i> Distribución de Horas por Semana
                                     </label>
                                     <div class="p-3 bg-light rounded-3 border">
-                                        <div class="row g-2 align-items-center mb-3">
-                                            <div class="col-md-3 col-6">
-                                                <label for="horas_teoricas" class="form-label small mb-1 fw-bold text-secondary">Horas Teóricas</label>
+                                        @php
+                                            $initTeo = floatval(old('horas_teoricas', $curso->horas_teoricas ?? 3));
+                                            $initTeoH = (int) floor($initTeo);
+                                            $initTeoM = (round(($initTeo - $initTeoH) * 60) >= 30) ? 30 : 0;
+
+                                            $initPrac = floatval(old('horas_practicas', $curso->horas_practicas ?? 1));
+                                            $initPracH = (int) floor($initPrac);
+                                            $initPracM = (round(($initPrac - $initPracH) * 60) >= 30) ? 30 : 0;
+
+                                            $initInd = floatval(old('horas_independientes', $curso->horas_independientes ?? 8));
+                                            $initIndH = (int) floor($initInd);
+                                            $initIndM = (round(($initInd - $initIndH) * 60) >= 30) ? 30 : 0;
+
+                                            $initTot = round($initTeo + $initPrac + $initInd, 1);
+                                        @endphp
+                                        <div class="row g-2 align-items-end mb-3">
+                                            <div class="col-lg-3 col-md-6 col-12">
+                                                <label for="horas_teoricas_h" class="form-label small mb-1 fw-bold text-secondary">Horas Teóricas</label>
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" name="horas_teoricas" id="horas_teoricas" class="form-control text-center fw-bold" min="0" value="{{ old('horas_teoricas', $curso->horas_teoricas ?? 3) }}" oninput="calcularDistribucionHoras()">
-                                                    <span class="input-group-text bg-white">hrs</span>
+                                                    <input type="number" id="horas_teoricas_h" class="form-control text-center fw-bold" min="0" step="1" value="{{ $initTeoH }}" oninput="calcularDistribucionHoras()">
+                                                    <span class="input-group-text bg-white px-2">h</span>
+                                                    <select id="horas_teoricas_m" class="form-select fw-bold" onchange="calcularDistribucionHoras()" style="max-width: 82px;">
+                                                        <option value="0" {{ $initTeoM === 0 ? 'selected' : '' }}>00 min</option>
+                                                        <option value="30" {{ $initTeoM === 30 ? 'selected' : '' }}>30 min</option>
+                                                    </select>
+                                                    <input type="hidden" name="horas_teoricas" id="horas_teoricas" value="{{ $initTeo }}">
                                                 </div>
                                             </div>
-                                            <div class="col-md-3 col-6">
-                                                <label for="horas_practicas" class="form-label small mb-1 fw-bold text-secondary">Horas Prácticas</label>
+                                            <div class="col-lg-3 col-md-6 col-12">
+                                                <label for="horas_practicas_h" class="form-label small mb-1 fw-bold text-secondary">Horas Prácticas</label>
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" name="horas_practicas" id="horas_practicas" class="form-control text-center fw-bold" min="0" value="{{ old('horas_practicas', $curso->horas_practicas ?? 1) }}" oninput="calcularDistribucionHoras()">
-                                                    <span class="input-group-text bg-white">hrs</span>
+                                                    <input type="number" id="horas_practicas_h" class="form-control text-center fw-bold" min="0" step="1" value="{{ $initPracH }}" oninput="calcularDistribucionHoras()">
+                                                    <span class="input-group-text bg-white px-2">h</span>
+                                                    <select id="horas_practicas_m" class="form-select fw-bold" onchange="calcularDistribucionHoras()" style="max-width: 82px;">
+                                                        <option value="0" {{ $initPracM === 0 ? 'selected' : '' }}>00 min</option>
+                                                        <option value="30" {{ $initPracM === 30 ? 'selected' : '' }}>30 min</option>
+                                                    </select>
+                                                    <input type="hidden" name="horas_practicas" id="horas_practicas" value="{{ $initPrac }}">
                                                 </div>
                                             </div>
-                                            <div class="col-md-3 col-6">
-                                                <label for="horas_independientes" class="form-label small mb-1 fw-bold text-secondary">Estudio Independiente</label>
+                                            <div class="col-lg-3 col-md-6 col-12">
+                                                <label for="horas_independientes_h" class="form-label small mb-1 fw-bold text-secondary">Estudio Independiente</label>
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" name="horas_independientes" id="horas_independientes" class="form-control text-center fw-bold" min="0" value="{{ old('horas_independientes', $curso->horas_independientes ?? 8) }}" oninput="calcularDistribucionHoras()">
-                                                    <span class="input-group-text bg-white">hrs</span>
+                                                    <input type="number" id="horas_independientes_h" class="form-control text-center fw-bold" min="0" step="1" value="{{ $initIndH }}" oninput="calcularDistribucionHoras()">
+                                                    <span class="input-group-text bg-white px-2">h</span>
+                                                    <select id="horas_independientes_m" class="form-select fw-bold" onchange="calcularDistribucionHoras()" style="max-width: 82px;">
+                                                        <option value="0" {{ $initIndM === 0 ? 'selected' : '' }}>00 min</option>
+                                                        <option value="30" {{ $initIndM === 30 ? 'selected' : '' }}>30 min</option>
+                                                    </select>
+                                                    <input type="hidden" name="horas_independientes" id="horas_independientes" value="{{ $initInd }}">
                                                 </div>
                                             </div>
-                                            <div class="col-md-3 col-6">
+                                            <div class="col-lg-3 col-md-6 col-12">
                                                 <label for="horas_totales" class="form-label small mb-1 fw-bold text-primary">Total Horas / Sem.</label>
                                                 <div class="input-group input-group-sm">
-                                                    <input type="number" name="horas_totales" id="horas_totales" class="form-control text-center fw-bold text-primary bg-white border-primary" value="{{ old('horas_totales', $curso->horas_totales ?? 12) }}" readonly>
+                                                    <input type="number" name="horas_totales" id="horas_totales" step="0.5" class="form-control text-center fw-bold text-primary bg-white border-primary" value="{{ $initTot }}" readonly>
                                                     <span class="input-group-text bg-primary text-white">hrs</span>
                                                 </div>
                                             </div>
@@ -1093,20 +1124,44 @@ if (!function_exists('generarHtmlTareasMoodle')) {
     });
   });
 
-  // Cálculo reactivo de distribución de horas
+  // Cálculo reactivo de distribución de horas (soporta 30 min / 0.5 hrs)
+  function formatearHorasTexto(valor, sufijoSingular, sufijoPlural) {
+    const entero = Math.floor(valor + 0.0001);
+    const tieneMedia = Math.abs((valor - entero) - 0.5) < 0.05;
+    if (tieneMedia) {
+      if (entero === 0) return (`media hora ${sufijoSingular}`).trim();
+      const base = (entero === 1) ? '1 hora y media' : `${entero} horas y media`;
+      const suf = (entero === 1) ? sufijoSingular : sufijoPlural;
+      return (`${base} ${suf}`).trim();
+    }
+    if (entero === 1 && Math.abs(valor - 1) < 0.05) {
+      return (`1 hora ${sufijoSingular}`).trim();
+    }
+    return (`${entero} horas ${sufijoPlural}`).trim();
+  }
+
+  function leerHorasConMinutos(prefix) {
+    const h = Math.max(0, parseInt(document.getElementById(prefix + '_h').value, 10) || 0);
+    const m = parseInt(document.getElementById(prefix + '_m').value, 10) === 30 ? 0.5 : 0;
+    const total = Math.round((h + m) * 10) / 10;
+    document.getElementById(prefix).value = total;
+    return total;
+  }
+
   function calcularDistribucionHoras() {
-    const teo = parseInt(document.getElementById('horas_teoricas').value) || 0;
-    const prac = parseInt(document.getElementById('horas_practicas').value) || 0;
-    const indep = parseInt(document.getElementById('horas_independientes').value) || 0;
-    const tot = teo + prac + indep;
+    const teo = leerHorasConMinutos('horas_teoricas');
+    const prac = leerHorasConMinutos('horas_practicas');
+    const indep = leerHorasConMinutos('horas_independientes');
+    const tot = Math.round((teo + prac + indep) * 10) / 10;
 
     document.getElementById('horas_totales').value = tot;
-    
-    const textoPrac = (prac === 1) ? "1 hora práctica" : (prac + " horas prácticas");
-    const textoTeo = (teo === 1) ? "1 hora teórica" : (teo + " horas teóricas");
-    const textoIndep = (indep === 1) ? "1 hora de estudio independiente" : (indep + " horas de estudio independiente");
-    
-    const textoFinal = `Este curso comprende un total de ${tot} horas distribuidas en ${textoTeo}, ${textoPrac} y ${textoIndep}.`;
+
+    const textoTot = formatearHorasTexto(tot, '', '');
+    const textoTeo = formatearHorasTexto(teo, 'teórica', 'teóricas');
+    const textoPrac = formatearHorasTexto(prac, 'práctica', 'prácticas');
+    const textoIndep = formatearHorasTexto(indep, 'de estudio independiente', 'de estudio independiente');
+
+    const textoFinal = `Este curso comprende un total de ${textoTot} distribuidas en ${textoTeo}, ${textoPrac} y ${textoIndep}.`;
     document.getElementById('distribucion_horas').value = textoFinal;
   }
 

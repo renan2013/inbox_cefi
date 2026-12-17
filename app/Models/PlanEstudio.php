@@ -52,10 +52,10 @@ class PlanEstudio extends Model
     protected $casts = [
         'precio' => 'decimal:2',
         'creditos' => 'integer',
-        'horas_teoricas' => 'integer',
-        'horas_practicas' => 'integer',
-        'horas_independientes' => 'integer',
-        'horas_totales' => 'integer',
+        'horas_teoricas' => 'float',
+        'horas_practicas' => 'float',
+        'horas_independientes' => 'float',
+        'horas_totales' => 'float',
         'fecha_descriptor_pdf' => 'datetime'
     ];
 

@@ -17,7 +17,7 @@ class CursoController extends Controller
     protected function ensurePlanEstudiosColumns()
     {
         static $checked = false;
-        if ($checked || \Illuminate\Support\Facades\Cache::has('schema_plan_estudios_ok_v1')) {
+        if ($checked || \Illuminate\Support\Facades\Cache::has('schema_plan_estudios_ok_v2')) {
             $checked = true;
             return;
         }
@@ -29,10 +29,10 @@ class CursoController extends Controller
                 $cols = [
                     'duracion' => "VARCHAR(100) NULL DEFAULT '15 semanas'",
                     'distribucion_horas' => "TEXT NULL",
-                    'horas_teoricas' => "INT NULL DEFAULT 3",
-                    'horas_practicas' => "INT NULL DEFAULT 1",
-                    'horas_independientes' => "INT NULL DEFAULT 8",
-                    'horas_totales' => "INT NULL DEFAULT 12",
+                    'horas_teoricas' => "DECIMAL(5,1) NULL DEFAULT 3.0",
+                    'horas_practicas' => "DECIMAL(5,1) NULL DEFAULT 1.0",
+                    'horas_independientes' => "DECIMAL(5,1) NULL DEFAULT 8.0",
+                    'horas_totales' => "DECIMAL(5,1) NULL DEFAULT 12.0",
                     'modalidad' => "VARCHAR(100) NULL DEFAULT 'Virtual (aprendizaje electrónico)'",
                     'naturaleza' => "VARCHAR(100) NULL DEFAULT 'Teórico-práctica'",
                     'requisitos' => "TEXT NULL",
@@ -64,6 +64,13 @@ class CursoController extends Controller
                         } catch (\Throwable $e) {
                             // Continuar con la siguiente columna
                         }
+                    }
+                }
+                foreach (['horas_teoricas' => '3.0', 'horas_practicas' => '1.0', 'horas_independientes' => '8.0', 'horas_totales' => '12.0'] as $hCol => $hDef) {
+                    try {
+                        DB::statement("ALTER TABLE plan_estudios MODIFY COLUMN `{$hCol}` DECIMAL(5,1) NULL DEFAULT {$hDef}");
+                    } catch (\Throwable $e) {
+                        // Continuar
                     }
                 }
             }
@@ -178,7 +185,7 @@ class CursoController extends Controller
                     } catch (\Throwable $e) {}
                 }
             }
-            \Illuminate\Support\Facades\Cache::put('schema_plan_estudios_ok_v1', true, 86400);
+            \Illuminate\Support\Facades\Cache::put('schema_plan_estudios_ok_v2', true, 86400);
         } catch (\Throwable $e) {
             // Continuar
         }
@@ -425,24 +432,8 @@ class CursoController extends Controller
         $duracion_input = trim($request->input('duracion', '15'));
         $data['duracion'] = is_numeric($duracion_input) ? ($duracion_input . ' semanas') : ($duracion_input ?: '15 semanas');
 
-        // Distribución horas
-        $h_teo = (int)$request->input('horas_teoricas', 3);
-        $h_prac = (int)$request->input('horas_practicas', 1);
-        $h_ind = (int)$request->input('horas_independientes', 8);
-        $h_tot = (int)$request->input('horas_totales', ($h_teo + $h_prac + $h_ind));
-        $data['horas_teoricas'] = $h_teo;
-        $data['horas_practicas'] = $h_prac;
-        $data['horas_independientes'] = $h_ind;
-        $data['horas_totales'] = $h_tot;
-
-        if (empty($request->input('distribucion_horas'))) {
-            $tPrac = ($h_prac === 1) ? "1 hora práctica" : "{$h_prac} horas prácticas";
-            $tTeo = ($h_teo === 1) ? "1 hora teórica" : "{$h_teo} horas teóricas";
-            $tInd = ($h_ind === 1) ? "1 hora de estudio independiente" : "{$h_ind} horas de estudio independiente";
-            $data['distribucion_horas'] = "Este curso comprende un total de {$h_tot} horas distribuidas en {$tTeo}, {$tPrac} y {$tInd}.";
-        } else {
-            $data['distribucion_horas'] = $request->input('distribucion_horas');
-        }
+        // Distribución horas (soporta horas y media: 0.5)
+        $this->aplicarDistribucionHoras($request, $data);
 
         // Costo propio del curso (independiente del programa)
         $data['precio'] = ($request->filled('precio') && is_numeric($request->precio))
@@ -814,24 +805,8 @@ class CursoController extends Controller
         $duracion_input = trim($request->input('duracion', '15'));
         $data['duracion'] = is_numeric($duracion_input) ? ($duracion_input . ' semanas') : ($duracion_input ?: '15 semanas');
 
-        // Distribución horas
-        $h_teo = (int)$request->input('horas_teoricas', 3);
-        $h_prac = (int)$request->input('horas_practicas', 1);
-        $h_ind = (int)$request->input('horas_independientes', 8);
-        $h_tot = (int)$request->input('horas_totales', ($h_teo + $h_prac + $h_ind));
-        $data['horas_teoricas'] = $h_teo;
-        $data['horas_practicas'] = $h_prac;
-        $data['horas_independientes'] = $h_ind;
-        $data['horas_totales'] = $h_tot;
-
-        if (empty($request->input('distribucion_horas'))) {
-            $tPrac = ($h_prac === 1) ? "1 hora práctica" : "{$h_prac} horas prácticas";
-            $tTeo = ($h_teo === 1) ? "1 hora teórica" : "{$h_teo} horas teóricas";
-            $tInd = ($h_ind === 1) ? "1 hora de estudio independiente" : "{$h_ind} horas de estudio independiente";
-            $data['distribucion_horas'] = "Este curso comprende un total de {$h_tot} horas distribuidas en {$tTeo}, {$tPrac} y {$tInd}.";
-        } else {
-            $data['distribucion_horas'] = $request->input('distribucion_horas');
-        }
+        // Distribución horas (soporta horas y media: 0.5)
+        $this->aplicarDistribucionHoras($request, $data);
 
         // Costo propio del curso (independiente del programa)
         $data['precio'] = ($request->filled('precio') && is_numeric($request->precio))
@@ -1115,5 +1090,52 @@ class CursoController extends Controller
             }
         }
         unset($cro);
+    }
+
+    /**
+     * Calcula y formatea la distribución de horas semanales (soporta incrementos de 30 min / 0.5 hrs).
+     */
+    private function aplicarDistribucionHoras(Request $request, array &$data): void
+    {
+        $h_teo = round(max(0, floatval($request->input('horas_teoricas', 3))), 1);
+        $h_prac = round(max(0, floatval($request->input('horas_practicas', 1))), 1);
+        $h_ind = round(max(0, floatval($request->input('horas_independientes', 8))), 1);
+        $h_tot = round($h_teo + $h_prac + $h_ind, 1);
+
+        $data['horas_teoricas'] = $h_teo;
+        $data['horas_practicas'] = $h_prac;
+        $data['horas_independientes'] = $h_ind;
+        $data['horas_totales'] = $h_tot;
+
+        if (empty($request->input('distribucion_horas'))) {
+            $tTot = $this->formatearHorasTexto($h_tot, '', '');
+            $tTeo = $this->formatearHorasTexto($h_teo, 'teórica', 'teóricas');
+            $tPrac = $this->formatearHorasTexto($h_prac, 'práctica', 'prácticas');
+            $tInd = $this->formatearHorasTexto($h_ind, 'de estudio independiente', 'de estudio independiente');
+            $data['distribucion_horas'] = "Este curso comprende un total de {$tTot} distribuidas en {$tTeo}, {$tPrac} y {$tInd}.";
+        } else {
+            $data['distribucion_horas'] = $request->input('distribucion_horas');
+        }
+    }
+
+    private function formatearHorasTexto(float $valor, string $sufijoSingular, string $sufijoPlural): string
+    {
+        $entero = (int) floor($valor + 0.0001);
+        $tieneMedia = abs(($valor - $entero) - 0.5) < 0.05;
+
+        if ($tieneMedia) {
+            if ($entero === 0) {
+                return trim("media hora {$sufijoSingular}");
+            }
+            $base = ($entero === 1) ? '1 hora y media' : "{$entero} horas y media";
+            $suf = ($entero === 1) ? $sufijoSingular : $sufijoPlural;
+            return trim("{$base} {$suf}");
+        }
+
+        if ($entero === 1 && abs($valor - 1.0) < 0.05) {
+            return trim("1 hora {$sufijoSingular}");
+        }
+
+        return trim("{$entero} horas {$sufijoPlural}");
     }
 }
