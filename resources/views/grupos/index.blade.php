@@ -278,6 +278,9 @@
                                 <option value="IV Bimestre">IV Bimestre</option>
                                 <option value="V Bimestre">V Bimestre</option>
                                 <option value="VI Bimestre">VI Bimestre</option>
+                                @for ($m = 1; $m <= 12; $m++)
+                                    <option value="Módulo {{ $m }}">Módulo {{ $m }}</option>
+                                @endfor
                                 <option value="Mes">Mes</option>
                                 <option value="Semana">Semana (1 Semana)</option>
                                 <option value="Seminario">Seminario</option>
@@ -744,6 +747,8 @@
             var tipos = [
                 'I Cuatrimestre', 'II Cuatrimestre', 'III Cuatrimestre',
                 'I Bimestre', 'II Bimestre', 'III Bimestre', 'IV Bimestre', 'V Bimestre', 'VI Bimestre',
+                'Módulo 12', 'Módulo 11', 'Módulo 10', 'Módulo 9', 'Módulo 8', 'Módulo 7',
+                'Módulo 6', 'Módulo 5', 'Módulo 4', 'Módulo 3', 'Módulo 2', 'Módulo 1',
                 'Semana', 'Seminario', 'Taller', 'Mes', 'Fecha Específica'
             ];
             for (var i = 0; i < tipos.length; i++) {
