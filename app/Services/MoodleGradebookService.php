@@ -16,7 +16,7 @@ class MoodleGradebookService
      * @return array
      * @throws Exception
      */
-    public static function sincronizar(int $id_curso): array
+    public static function sincronizar(int $id_curso, bool $confirmarFaltantes = false, bool $omitirFaltantes = false): array
     {
         // 1. Obtener datos del curso activo
         $curso = CursoActivo::with(['planEstudio', 'profesor'])->findOrFail($id_curso);
@@ -88,16 +88,126 @@ class MoodleGradebookService
         }
 
         // 4. Cargar Matrículas Locales de Inbox
-        $alumnos_inbox = DB::table('matriculas as m')
-            ->join('usuarios as u', 'm.id_estudiante', '=', 'u.id')
-            ->select('m.id_matricula', 'm.id_estudiante', 'u.nombre', 'u.apellidos', 'u.email', 'u.id_moodle', 'u.cedula')
-            ->where('m.id_curso_activo', $id_curso)
-            ->where(function ($q) use ($prof_id) {
-                if ($prof_id > 0) {
-                    $q->where('u.id', '!=', $prof_id);
+        $cargarAlumnos = function () use ($id_curso, $prof_id) {
+            return DB::table('matriculas as m')
+                ->join('usuarios as u', 'm.id_estudiante', '=', 'u.id')
+                ->select('m.id_matricula', 'm.id_estudiante', 'u.nombre', 'u.apellidos', 'u.email', 'u.id_moodle', 'u.cedula')
+                ->where('m.id_curso_activo', $id_curso)
+                ->where(function ($q) use ($prof_id) {
+                    if ($prof_id > 0) {
+                        $q->where('u.id', '!=', $prof_id);
+                    }
+                })
+                ->get();
+        };
+
+        $alumnos_inbox = $cargarAlumnos();
+
+        // 4b. Detectar estudiantes en Moodle que faltan en Inbox
+        $prof_email = strtolower(trim($curso->profesor->email ?? ''));
+        $prof_id_moodle = intval($curso->profesor->id_moodle ?? 0);
+        $faltantes_moodle = [];
+
+        foreach ($student_grades as $m_stu) {
+            $m_uid = intval($m_stu['userid'] ?? 0);
+            $m_email = strtolower(trim($m_stu['email'] ?? ''));
+            $m_ced = trim($m_stu['idnumber'] ?? '');
+            $m_fn = trim($m_stu['firstname'] ?? '');
+            $m_ln = trim($m_stu['lastname'] ?? '');
+            $m_full = trim($m_fn . ' ' . $m_ln) ?: ($m_email ?: "Usuario Moodle #{$m_uid}");
+
+            if ($m_email === '' && $m_uid <= 0) continue;
+            if (($prof_id_moodle > 0 && $m_uid === $prof_id_moodle) || ($prof_email !== '' && $m_email === $prof_email)) {
+                continue;
+            }
+
+            $ya_en_inbox = false;
+            foreach ($alumnos_inbox as $al) {
+                if ($m_email !== '' && strtolower(trim($al->email ?? '')) === $m_email) { $ya_en_inbox = true; break; }
+                if ($m_uid > 0 && intval($al->id_moodle ?? 0) === $m_uid) { $ya_en_inbox = true; break; }
+                if ($m_ced !== '' && trim($al->cedula ?? '') === $m_ced) { $ya_en_inbox = true; break; }
+            }
+            if ($ya_en_inbox) continue;
+
+            $uExistente = null;
+            if ($m_uid > 0) {
+                $uExistente = DB::table('usuarios')->where('id_moodle', $m_uid)->first();
+            }
+            if (!$uExistente && $m_email !== '') {
+                $uExistente = DB::table('usuarios')->whereRaw('LOWER(email) = ?', [$m_email])->first();
+            }
+            if ($uExistente && intval($uExistente->id) === $prof_id && $prof_id > 0) {
+                continue;
+            }
+
+            $faltantes_moodle[] = [
+                'userid' => $m_uid,
+                'firstname' => $m_fn ?: 'Estudiante',
+                'lastname' => $m_ln,
+                'nombre_completo' => $m_full,
+                'email' => $m_email,
+                'idnumber' => $m_ced,
+                'id_usuario_inbox' => $uExistente ? intval($uExistente->id) : 0,
+                'existe_en_inbox' => (bool)$uExistente,
+            ];
+        }
+
+        $matriculados_auto = 0;
+        if (!empty($faltantes_moodle)) {
+            if ($confirmarFaltantes) {
+                $rolEst = DB::table('roles')
+                    ->whereRaw("LOWER(nombre) LIKE '%estudiante%' OR LOWER(nombre) LIKE '%alumno%'")
+                    ->first();
+                $defaultRolId = $rolEst ? intval($rolEst->id) : 2;
+
+                foreach ($faltantes_moodle as $f) {
+                    $idEstNuevo = intval($f['id_usuario_inbox']);
+                    if ($idEstNuevo <= 0) {
+                        $idEstNuevo = DB::table('usuarios')->insertGetId([
+                            'id_moodle' => $f['userid'],
+                            'nombre' => $f['firstname'],
+                            'apellidos' => $f['lastname'],
+                            'email' => $f['email'],
+                            'cedula' => $f['idnumber'],
+                            'password' => bcrypt(bin2hex(random_bytes(10))),
+                            'id_rol' => $defaultRolId,
+                            'origen' => 'moodle',
+                        ]);
+                    } elseif ($f['userid'] > 0) {
+                        DB::table('usuarios')
+                            ->where('id', $idEstNuevo)
+                            ->where(function ($q) {
+                                $q->whereNull('id_moodle')->orWhere('id_moodle', 0);
+                            })
+                            ->update(['id_moodle' => $f['userid']]);
+                    }
+
+                    if ($idEstNuevo > 0) {
+                        $existeMat = DB::table('matriculas')
+                            ->where('id_estudiante', $idEstNuevo)
+                            ->where('id_curso_activo', $id_curso)
+                            ->exists();
+                        if (!$existeMat) {
+                            DB::table('matriculas')->insert([
+                                'id_estudiante' => $idEstNuevo,
+                                'id_curso_activo' => $id_curso,
+                            ]);
+                            $matriculados_auto++;
+                        }
+                    }
                 }
-            })
-            ->get();
+                $alumnos_inbox = $cargarAlumnos();
+            } elseif (!$omitirFaltantes) {
+                return [
+                    'needs_enrollment' => true,
+                    'faltantes' => $faltantes_moodle,
+                    'total_procesados' => 0,
+                    'notas_insertadas' => 0,
+                    'matriculados_auto' => 0,
+                    'detalles' => [],
+                ];
+            }
+        }
 
         if ($alumnos_inbox->isEmpty()) {
             throw new Exception("No hay estudiantes matriculados en Inbox para este curso.");
@@ -291,6 +401,7 @@ class MoodleGradebookService
         return [
             'total_procesados' => $alumnos_procesados,
             'notas_insertadas' => $notas_insertadas,
+            'matriculados_auto' => $matriculados_auto,
             'detalles' => $detalles_alumnos
         ];
     }

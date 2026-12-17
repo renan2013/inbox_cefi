@@ -135,19 +135,35 @@
                 <form action="{{ route('mis_cursos.recursos_drive.guardar', $curso->id_curso_activo) }}" method="POST" enctype="multipart/form-data" id="form_subir_recurso">
                     @csrf
                     
-                    <div class="mb-3">
-                        <label class="form-label text-white-50 small fw-bold">Categoría</label>
-                        <select name="categoria" id="selectCategoriaRecurso" class="form-select form-control-custom w-100">
-                            <option value="lectura">📖 Lecturas / PDFs</option>
-                            <option value="video_clase">🎬 Videos de Clase</option>
-                            <option value="guia_estudiante">🎓 Guías Estudiantes</option>
-                            <option value="material_apoyo">📎 Material de Apoyo</option>
-                        </select>
+                    <div class="row g-2 mb-3">
+                        <div class="col-7">
+                            <label class="form-label text-white-50 small fw-bold">Categoría</label>
+                            <select name="categoria" id="selectCategoriaRecurso" class="form-select form-control-custom w-100">
+                                <option value="lectura">📖 Lecturas / PDFs</option>
+                                <option value="video_clase">🎬 Videos de Clase</option>
+                                <option value="guia_estudiante">🎓 Guías Estudiantes</option>
+                                <option value="material_apoyo">📎 Material de Apoyo</option>
+                            </select>
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label text-white-50 small fw-bold">Semana</label>
+                            <select name="semana" id="selectSemanaRecurso" class="form-select form-control-custom w-100">
+                                <option value="0">General</option>
+                                @for ($sw = 1; $sw <= 16; $sw++)
+                                    <option value="{{ $sw }}">Semana {{ $sw }}</option>
+                                @endfor
+                            </select>
+                        </div>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label text-white-50 small fw-bold">Seleccionar Archivo(s)</label>
-                        <input type="file" name="archivo_drive[]" class="form-control form-control-custom w-100" id="archivo_drive" multiple required>
+                        <label class="form-label text-white-50 small fw-bold">Arrastra o Selecciona Archivo(s)</label>
+                        <div id="dropZoneRecursos" class="border border-2 rounded-3 p-3 text-center bg-black bg-opacity-25" style="cursor: pointer; border-style: dashed !important; border-color: rgba(96,165,250,0.6) !important;">
+                            <i class="bi bi-cloud-arrow-up fs-2 text-info d-block mb-1"></i>
+                            <div class="small fw-semibold text-white">Suelta tus archivos aquí</div>
+                            <div class="x-small text-white-50 mb-2">o haz clic para seleccionar varios</div>
+                            <input type="file" name="archivo_drive[]" class="form-control form-control-custom w-100" id="archivo_drive" multiple required>
+                        </div>
                         <div id="resumenSeleccion" class="small text-info mt-2 d-none"></div>
                         <div class="d-flex justify-content-between align-items-center mt-2">
                             <div class="form-text text-white-50 x-small mb-0">
@@ -181,15 +197,57 @@
                         <i class="bi bi-cloud-upload me-2"></i> Subir Recursos
                     </button>
                 </form>
+
+                <hr class="border-secondary my-4">
+                <h5 class="h6 fw-bold text-white mb-3"><i class="bi bi-link-45deg text-info me-1"></i> Agregar Enlace de Video / Web</h5>
+                <form action="{{ route('mis_cursos.recursos_drive.guardar', $curso->id_curso_activo) }}" method="POST" onsubmit="return validarUrlRecursoCefi()">
+                    @csrf
+                    <input type="hidden" name="action" value="agregar_link">
+                    <div class="mb-2">
+                        <input type="text" name="titulo_link" class="form-control form-control-sm form-control-custom" placeholder="Título (ej: Video Clase Semana 1)" required>
+                    </div>
+                    <div class="mb-2">
+                        <input type="url" id="inputUrlLinkRecurso" name="url_link" class="form-control form-control-sm form-control-custom" placeholder="https://youtu.be/..." required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <select name="categoria" class="form-select form-select-sm form-control-custom">
+                                <option value="video_clase">Video de Clase</option>
+                                <option value="lectura">Lectura Web</option>
+                                <option value="material_apoyo">Material de Apoyo</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <select name="semana" class="form-select form-select-sm form-control-custom">
+                                <option value="0">General</option>
+                                @for ($sw = 1; $sw <= 16; $sw++)
+                                    <option value="{{ $sw }}">Semana {{ $sw }}</option>
+                                @endfor
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-outline-info btn-sm w-100 rounded-pill fw-bold">
+                        <i class="bi bi-plus-circle me-1"></i> Guardar Enlace
+                    </button>
+                </form>
             </div>
         </div>
 
         <!-- Listado de Archivos -->
         <div class="col-lg-8">
             <div class="resource-card h-100 p-0 overflow-hidden">
-                <div class="p-4 border-bottom border-secondary d-flex justify-content-between align-items-center">
+                <div class="p-4 border-bottom border-secondary d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h4 class="h5 fw-bold text-white mb-0"><i class="bi bi-folder2-open me-2 text-primary"></i> Archivos Vinculados</h4>
-                    <span class="badge bg-primary rounded-pill px-3">{{ count($recursos) }} Recursos</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <select id="filtroSemanaRecursos" class="form-select form-select-sm form-control-custom" style="width: auto;">
+                            <option value="all">Todas las semanas</option>
+                            <option value="0">General</option>
+                            @for ($sw = 1; $sw <= 16; $sw++)
+                                <option value="{{ $sw }}">Semana {{ $sw }}</option>
+                            @endfor
+                        </select>
+                        <span class="badge bg-primary rounded-pill px-3">{{ count($recursos) }} Recursos</span>
+                    </div>
                 </div>
                 
                 <div class="table-responsive">
@@ -204,7 +262,10 @@
                         <tbody>
                             @if (count($recursos) > 0)
                                 @foreach ($recursos as $r)
-                                    <tr>
+                                    @php
+                                        $semRec = (int) ($r->semana ?? 0);
+                                    @endphp
+                                    <tr class="recurso-row-cefi" data-semana="{{ $semRec }}">
                                         <td class="ps-4">
                                             <div class="d-flex align-items-center">
                                                 <i class="bi bi-file-earmark-arrow-up text-primary fs-3 me-3"></i>
@@ -222,6 +283,10 @@
                                                             ];
                                                         @endphp
                                                         <span class="badge bg-info bg-opacity-25 text-info rounded-pill" style="font-size: 0.65rem;">{{ $catLabels[$catRec] ?? 'Lectura / PDF' }}</span>
+                                                        <span class="badge bg-light text-dark rounded-pill" style="font-size: 0.65rem;">{{ $semRec > 0 ? "Semana {$semRec}" : 'General' }}</span>
+                                                        @if (($r->id_drive ?? '') === 'LINK')
+                                                            <span class="badge bg-primary bg-opacity-25 text-primary rounded-pill" style="font-size: 0.65rem;">Enlace Externo</span>
+                                                        @endif
                                                         @if ($r->es_compartido)
                                                             <span class="badge bg-success rounded-pill x-small" style="font-size: 0.6rem;"><i class="bi bi-share-fill"></i> Compartido</span>
                                                         @endif
@@ -284,6 +349,44 @@
         });
     }
 
+    document.getElementById('filtroSemanaRecursos')?.addEventListener('change', function() {
+        const sem = this.value;
+        document.querySelectorAll('.recurso-row-cefi').forEach(row => {
+            row.style.display = (sem === 'all' || row.dataset.semana === sem) ? '' : 'none';
+        });
+    });
+
+    (function() {
+        const dz = document.getElementById('dropZoneRecursos');
+        const inp = document.getElementById('archivo_drive');
+        if (!dz || !inp) return;
+        ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => {
+            e.preventDefault();
+            dz.classList.add('border-info');
+        }));
+        ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => {
+            e.preventDefault();
+            dz.classList.remove('border-info');
+        }));
+        dz.addEventListener('drop', e => {
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                const dt = new DataTransfer();
+                Array.from(e.dataTransfer.files).forEach(f => dt.items.add(f));
+                inp.files = dt.files;
+                inp.dispatchEvent(new Event('change'));
+            }
+        });
+    })();
+
+    function validarUrlRecursoCefi() {
+        const url = (document.getElementById('inputUrlLinkRecurso')?.value || '').trim();
+        if (!/^https?:\/\/.+/i.test(url)) {
+            Swal.fire('URL inválida', 'El enlace debe comenzar con https:// o http://', 'warning');
+            return false;
+        }
+        return true;
+    }
+
     let currentMaxMb = {{ $maxMb ?? 20 }};
     function cambiarLimiteMb() {
         Swal.fire({
@@ -338,6 +441,44 @@
                 });
             }
         });
+    }
+
+    document.getElementById('filtroSemanaRecursos')?.addEventListener('change', function() {
+        const sem = this.value;
+        document.querySelectorAll('.recurso-row-cefi').forEach(row => {
+            row.style.display = (sem === 'all' || row.dataset.semana === sem) ? '' : 'none';
+        });
+    });
+
+    (function() {
+        const dz = document.getElementById('dropZoneRecursos');
+        const inp = document.getElementById('archivo_drive');
+        if (!dz || !inp) return;
+        ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => {
+            e.preventDefault();
+            dz.classList.add('border-info');
+        }));
+        ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => {
+            e.preventDefault();
+            dz.classList.remove('border-info');
+        }));
+        dz.addEventListener('drop', e => {
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                const dt = new DataTransfer();
+                Array.from(e.dataTransfer.files).forEach(f => dt.items.add(f));
+                inp.files = dt.files;
+                inp.dispatchEvent(new Event('change'));
+            }
+        });
+    })();
+
+    function validarUrlRecursoCefi() {
+        const url = (document.getElementById('inputUrlLinkRecurso')?.value || '').trim();
+        if (!/^https?:\/\/.+/i.test(url)) {
+            Swal.fire('URL inválida', 'El enlace debe comenzar con https:// o http://', 'warning');
+            return false;
+        }
+        return true;
     }
 
     // Subida múltiple con barra de progreso en tiempo real
@@ -400,6 +541,7 @@
                 fd.append('_token', '{{ csrf_token() }}');
                 fd.append('ajax_upload', '1');
                 fd.append('categoria', categoria);
+                fd.append('semana', document.getElementById('selectSemanaRecurso')?.value || '0');
                 if (compartido === '1') fd.append('es_compartido', '1');
                 fd.append('archivo_drive[]', file);
 

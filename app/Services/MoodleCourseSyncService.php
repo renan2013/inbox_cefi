@@ -598,16 +598,46 @@ class MoodleCourseSyncService
                         ];
                     }
 
-                    // Vincular rúbrica automáticamente (nivel más bajo forzado a 0 puntos para Moodle)
-                    if (in_array($modname_mapped, ['assign', 'quiz'], true) && !empty($res_act['cm_id'])) {
+                    // Vincular rúbrica automáticamente (solo actividades sumativas > 0%; orden mayor->menor y nivel inferior en 0)
+                    $valor_act_rub = (float) ($valores_unitarios_mapa[$tipo_norm_act] ?? 0);
+                    $es_no_evaluada = ($valor_act_rub <= 0) || str_contains($tipo_norm_act, 'no evaluada') || str_contains($tipo_norm_act, 'formativa');
+                    if (!$es_no_evaluada && in_array($modname_mapped, ['assign', 'quiz'], true) && !empty($res_act['cm_id'])) {
                         $rubrica_match = $rubricas_mapa[$tipo_norm_act] ?? null;
                         if ($rubrica_match && !empty($rubrica_match->contenido_json)) {
                             $rub_payload = json_decode((string) $rubrica_match->contenido_json, true);
                             if (is_array($rub_payload) && !empty($rub_payload['columnas']) && count($rub_payload['columnas']) > 1) {
+                                $rub_scores = [];
+                                foreach ($rub_payload['columnas'] as $r_idx => $r_col) {
+                                    if (preg_match('/\(\s*(\d+(?:[,\.]\d+)?)\s*(?:pts?\.?|puntos?)?\s*\)/i', (string) $r_col, $rm)) {
+                                        $rub_scores[] = (float) str_replace(',', '.', $rm[1]);
+                                    } else {
+                                        $rub_scores[] = (float) (count($rub_payload['columnas']) - $r_idx);
+                                    }
+                                }
                                 $last_c_idx = count($rub_payload['columnas']) - 1;
-                                $rub_payload['columnas'][$last_c_idx] = preg_replace('/\(\s*[\d\.,]+(?:\s*(?:pts?\.?|puntos?))?\s*\)/i', '(0)', (string) $rub_payload['columnas'][$last_c_idx]);
-                                if (!str_contains((string) $rub_payload['columnas'][$last_c_idx], '(0)')) {
-                                    $rub_payload['columnas'][$last_c_idx] = trim(preg_replace('/\s*\([^)]*\)/', '', (string) $rub_payload['columnas'][$last_c_idx])) . ' (0)';
+                                if ($rub_scores[0] < $rub_scores[$last_c_idx]) {
+                                    $rub_payload['columnas'] = array_reverse($rub_payload['columnas']);
+                                    $rub_scores = array_reverse($rub_scores);
+                                    if (!empty($rub_payload['filas']) && is_array($rub_payload['filas'])) {
+                                        foreach ($rub_payload['filas'] as &$r_fila) {
+                                            if (isset($r_fila['valores']) && is_array($r_fila['valores'])) {
+                                                $r_fila['valores'] = array_reverse($r_fila['valores']);
+                                            }
+                                        }
+                                        unset($r_fila);
+                                    }
+                                }
+                                $min_idx = 0;
+                                $min_val = $rub_scores[0];
+                                foreach ($rub_scores as $s_idx => $s_val) {
+                                    if ($s_val <= $min_val) {
+                                        $min_val = $s_val;
+                                        $min_idx = $s_idx;
+                                    }
+                                }
+                                $rub_payload['columnas'][$min_idx] = preg_replace('/\(\s*[\d\.,]+(?:\s*(?:pts?\.?|puntos?))?\s*\)/i', '(0)', (string) $rub_payload['columnas'][$min_idx]);
+                                if (!str_contains((string) $rub_payload['columnas'][$min_idx], '(0)')) {
+                                    $rub_payload['columnas'][$min_idx] = trim(preg_replace('/\s*\([^)]*\)/', '', (string) $rub_payload['columnas'][$min_idx])) . ' (0)';
                                 }
                                 $rub_json_clean = json_encode($rub_payload, JSON_UNESCAPED_UNICODE);
                             } else {

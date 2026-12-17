@@ -98,6 +98,7 @@
                                         <i class="bi bi-images"></i> Biblioteca
                                     </button>
                                 </div>
+                                <div class="form-text text-muted small mt-1"><i class="bi bi-aspect-ratio me-1"></i>Tamaño recomendado: <b>1200 × 400 px</b> (proporción horizontal 3:1) para evitar recortes en Moodle.</div>
                                 <input type="hidden" name="background_path" id="background_path" value="{{ $imagen_inicial_ruta }}">
                             </div>
 
@@ -222,6 +223,7 @@
                                         <i class="bi bi-images"></i> Biblioteca
                                     </button>
                                 </div>
+                                <div class="form-text text-muted small mt-1"><i class="bi bi-aspect-ratio me-1"></i>Tamaño recomendado: <b>800 × 450 px</b> (proporción 16:9) para tarjeta de curso en Moodle.</div>
                                 <input type="hidden" name="background_path_moodle" id="background_path_moodle" value="{{ $imagen_inicial_ruta_moodle }}">
                             </div>
 

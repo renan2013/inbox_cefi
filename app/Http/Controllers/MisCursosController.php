@@ -783,13 +783,25 @@ class MisCursosController extends Controller
         }
 
         try {
-            $resultado = \App\Services\MoodleGradebookService::sincronizar((int)$id);
+            $confirmarFaltantes = ($request->input('confirmar_faltantes') === '1');
+            $omitirFaltantes = ($request->input('omitir_faltantes') === '1');
+            $resultado = \App\Services\MoodleGradebookService::sincronizar((int)$id, $confirmarFaltantes, $omitirFaltantes);
+
+            if (!empty($resultado['needs_enrollment'])) {
+                return response()->json([
+                    'success' => false,
+                    'needs_enrollment' => true,
+                    'faltantes' => $resultado['faltantes'] ?? [],
+                    'message' => 'Se detectaron estudiantes en Moodle que no están matriculados en Inbox.'
+                ]);
+            }
 
             return response()->json([
                 'success' => true,
                 'message' => '¡Sincronización completada con éxito! Se procesaron las calificaciones de ' . $resultado['total_procesados'] . ' estudiante(s) desde Moodle Virtual.',
                 'total_procesados' => $resultado['total_procesados'],
                 'notas_insertadas' => $resultado['notas_insertadas'],
+                'matriculados_auto' => $resultado['matriculados_auto'] ?? 0,
                 'detalles' => $resultado['detalles']
             ]);
         } catch (\Throwable $e) {
@@ -818,9 +830,9 @@ class MisCursosController extends Controller
             return response()->json(['success' => false, 'message' => 'Acceso denegado. Se requieren permisos de administración.'], 403);
         }
 
-        $key = (string) $request->input('key', '');
-        $validKey = config('cliente.moodle_key', 'cefi2026');
-        if ($key !== $validKey && $key !== 'unela2026' && $key !== 'cefi2026') {
+        $key = trim((string) $request->input('key', ''));
+        $validKey = (string) config('cliente.moodle_key', 'cefi2026');
+        if (strcasecmp($key, $validKey) !== 0 && strcasecmp($key, 'unela2026') !== 0 && strcasecmp($key, 'cefi2026') !== 0) {
             return response()->json(['success' => false, 'message' => 'Palabra clave de validación incorrecta o ausente.']);
         }
 
@@ -1228,25 +1240,52 @@ class MisCursosController extends Controller
             ->orderBy('id_silabo', 'desc')
             ->first();
 
+        $clonar_desde = (int) request()->query('clonar_desde', 0);
+        $silabo_clonado_nombre = '';
+        $id_silabo_origen = $silabo ? (int) $silabo->id_silabo : 0;
+
+        if ($clonar_desde > 0) {
+            $silaboClon = DB::table('silabos as s')
+                ->join('plan_estudios as pe', 's.id_plan', '=', 'pe.id_plan')
+                ->select('s.*', 'pe.codigo', 'pe.materia')
+                ->where('s.id_silabo', $clonar_desde)
+                ->first();
+            if ($silaboClon) {
+                $silabo = $silaboClon;
+                $id_silabo_origen = $clonar_desde;
+                $silabo_clonado_nombre = trim(($silaboClon->codigo ? $silaboClon->codigo . ' - ' : '') . ($silaboClon->materia ?? ''));
+            }
+        }
+
+        $silabos_clonables = DB::table('silabos as s')
+            ->join('plan_estudios as pe', 's.id_plan', '=', 'pe.id_plan')
+            ->leftJoin('programas as p', 'pe.id_programa', '=', 'p.id_programa')
+            ->select('s.id_silabo', 's.id_plan', 'pe.codigo', 'pe.materia', 'p.nombre_programa')
+            ->where('s.id_silabo', '!=', $silabo && $clonar_desde === 0 ? (int) $silabo->id_silabo : 0)
+            ->orderByRaw('(pe.id_programa = ?) DESC', [(int) ($curso->planEstudio->id_programa ?? 0)])
+            ->orderBy('s.id_silabo', 'desc')
+            ->limit(30)
+            ->get();
+
         $cronograma = [];
         $evaluaciones = [];
         $rubricas = [];
 
-        if ($silabo) {
+        if ($id_silabo_origen > 0) {
             $cronograma = DB::table('silabo_cronograma')
-                ->where('id_silabo', $silabo->id_silabo)
+                ->where('id_silabo', $id_silabo_origen)
                 ->orderByRaw('CAST(semana AS UNSIGNED) ASC')
                 ->get()
                 ->toArray();
 
             $evaluaciones = DB::table('silabo_evaluacion')
-                ->where('id_silabo', $silabo->id_silabo)
+                ->where('id_silabo', $id_silabo_origen)
                 ->orderBy('id_evaluacion', 'asc')
                 ->get()
                 ->toArray();
 
             $rubricas = DB::table('silabo_rubricas')
-                ->where('id_silabo', $silabo->id_silabo)
+                ->where('id_silabo', $id_silabo_origen)
                 ->orderBy('codigo', 'asc')
                 ->get()
                 ->toArray();
@@ -1262,7 +1301,7 @@ class MisCursosController extends Controller
             ->where('estado', 'pendiente')
             ->count();
 
-        return view('mis_cursos.gestionar_silabo', compact('curso', 'silabo', 'cronograma', 'evaluaciones', 'rubricas', 'revisiones_pendientes', 'es_admin'));
+        return view('mis_cursos.gestionar_silabo', compact('curso', 'silabo', 'cronograma', 'evaluaciones', 'rubricas', 'revisiones_pendientes', 'es_admin', 'silabos_clonables', 'silabo_clonado_nombre'));
     }
 
     /**
@@ -1479,15 +1518,47 @@ class MisCursosController extends Controller
 
         $curso = CursoActivo::findOrFail($id);
 
-        // Asegurar columna categoria en recursos_drive si aún no existe
+        // Asegurar columnas categoria y semana en recursos_drive si aún no existen
         $hasCategoria = Schema::hasColumn('recursos_drive', 'categoria');
         if (!$hasCategoria) {
             try {
                 DB::statement("ALTER TABLE `recursos_drive` ADD COLUMN `categoria` VARCHAR(50) NULL DEFAULT 'lectura'");
                 $hasCategoria = true;
-            } catch (\Throwable $e) {
-                // Continuar sin bloquear si no se puede alterar
+            } catch (\Throwable $e) {}
+        }
+        $hasSemana = Schema::hasColumn('recursos_drive', 'semana');
+        if (!$hasSemana) {
+            try {
+                DB::statement("ALTER TABLE `recursos_drive` ADD COLUMN `semana` INT NOT NULL DEFAULT 0");
+                $hasSemana = true;
+            } catch (\Throwable $e) {}
+        }
+
+        $semanaRec = max(0, min(16, (int) $request->input('semana', 0)));
+        $categoria = (string) $request->input('categoria', 'lectura');
+        if (!in_array($categoria, ['lectura', 'video_clase', 'guia_estudiante', 'material_apoyo'], true)) {
+            $categoria = 'lectura';
+        }
+        $es_compartido = $request->boolean('es_compartido') ? 1 : 0;
+
+        if ($request->input('action') === 'agregar_link') {
+            $tituloLink = trim((string) $request->input('titulo_link', ''));
+            $urlLink = trim((string) $request->input('url_link', ''));
+            if ($tituloLink === '' || !filter_var($urlLink, FILTER_VALIDATE_URL)) {
+                return redirect()->route('mis_cursos.recursos_drive', $id)->with('error', 'Ingrese un título y una URL válida (https:// o http://).');
             }
+            $insertLink = [
+                'id_curso_activo' => $curso->id_curso_activo,
+                'nombre_archivo' => $tituloLink,
+                'id_drive' => 'LINK',
+                'link_publico' => $urlLink,
+                'es_compartido' => $es_compartido,
+                'fecha_subida' => Carbon::now(),
+            ];
+            if ($hasCategoria) $insertLink['categoria'] = $categoria;
+            if ($hasSemana) $insertLink['semana'] = $semanaRec;
+            DB::table('recursos_drive')->insert($insertLink);
+            return redirect()->route('mis_cursos.recursos_drive', $id)->with('success', 'Enlace externo agregado correctamente.');
         }
 
         $rawFiles = $request->file('archivo_drive');
@@ -1506,12 +1577,6 @@ class MisCursosController extends Controller
         if (!is_dir($targetDir)) {
             @mkdir($targetDir, 0777, true);
         }
-
-        $categoria = (string) $request->input('categoria', 'lectura');
-        if (!in_array($categoria, ['lectura', 'video_clase', 'guia_estudiante', 'material_apoyo'], true)) {
-            $categoria = 'lectura';
-        }
-        $es_compartido = $request->boolean('es_compartido') ? 1 : 0;
 
         $subidos = 0;
         $errores = [];
@@ -1548,6 +1613,9 @@ class MisCursosController extends Controller
             ];
             if ($hasCategoria) {
                 $insertData['categoria'] = $categoria;
+            }
+            if ($hasSemana) {
+                $insertData['semana'] = $semanaRec;
             }
 
             DB::table('recursos_drive')->insert($insertData);

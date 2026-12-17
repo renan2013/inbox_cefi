@@ -877,7 +877,9 @@
             const check_r = {{ $curso->check_recursos ? 1 : 0 }};
             const check_p = {{ $curso->check_portada ? 1 : 0 }};
             const check_e = {{ $curso->check_estudiantes ? 1 : 0 }};
-            const all_ready = (check_s && check_r && check_p);
+            const eval_total_pct = {{ round(collect($rubros ?? [])->sum('porcentaje'), 2) }};
+            const eval_ok = Math.round(eval_total_pct) === 100;
+            const all_ready = Boolean(check_s && check_r && check_p);
 
             $.ajax({
                 url: "{{ route('mis_cursos.moodle_categories') }}",
@@ -901,7 +903,7 @@
                                 <p class="text-muted small">Configure el destino y valide con su clave maestra.</p>
                             </div>
 
-                            <div class="d-flex justify-content-center gap-2 mb-4">
+                            <div class="d-flex justify-content-center gap-2 mb-3">
                                 <div class="p-2 rounded border ${check_s ? 'bg-info border-info text-white' : 'bg-light text-muted'}" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer;" onclick="toggleHito('listo')" title="Sílabo Terminado">
                                     <span class="fw-bold">S</span>
                                 </div>
@@ -910,6 +912,25 @@
                                 </div>
                                 <div class="p-2 rounded border ${check_p ? 'bg-warning border-warning text-white' : 'bg-light text-muted'}" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer;" onclick="toggleHito('portada')" title="Portada Lista">
                                     <span class="fw-bold">P</span>
+                                </div>
+                            </div>
+
+                            <div class="list-group list-group-flush border rounded-3 mb-3 text-start small">
+                                <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
+                                    <span><i class="bi ${check_s ? 'bi-check-circle-fill text-success' : 'bi-x-circle-fill text-danger'} me-2"></i>Sílabo Oficial</span>
+                                    ${check_s ? '<span class="badge bg-success-subtle text-success">Listo</span>' : '<a href="{{ route('mis_cursos.gestionar_silabo', $curso->id_curso_activo) }}" class="btn btn-xs btn-outline-primary py-0 px-2">Completar</a>'}
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
+                                    <span><i class="bi ${eval_ok ? 'bi-check-circle-fill text-success' : 'bi-exclamation-triangle-fill text-warning'} me-2"></i>Evaluación (${eval_total_pct}%)</span>
+                                    ${eval_ok ? '<span class="badge bg-success-subtle text-success">100%</span>' : '<a href="{{ route('mis_cursos.gestionar_silabo', $curso->id_curso_activo) }}?tab=evaluacion" class="btn btn-xs btn-outline-warning py-0 px-2">Ajustar</a>'}
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
+                                    <span><i class="bi ${check_r ? 'bi-check-circle-fill text-success' : 'bi-x-circle-fill text-danger'} me-2"></i>Recursos y Materiales</span>
+                                    ${check_r ? '<span class="badge bg-success-subtle text-success">Listo</span>' : '<a href="{{ route('mis_cursos.recursos_drive', $curso->id_curso_activo) }}" class="btn btn-xs btn-outline-primary py-0 px-2">Subir</a>'}
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
+                                    <span><i class="bi ${check_p ? 'bi-check-circle-fill text-success' : 'bi-x-circle-fill text-danger'} me-2"></i>Portada del Curso</span>
+                                    ${check_p ? '<span class="badge bg-success-subtle text-success">Lista</span>' : '<a href="{{ route('mis_cursos.crear_portada', $curso->id_curso_activo) }}" class="btn btn-xs btn-outline-primary py-0 px-2">Crear</a>'}
                                 </div>
                             </div>
 
@@ -934,8 +955,9 @@
                         width: '450px',
                         preConfirm: () => {
                             const catId = document.getElementById('swal_cat_id').value;
-                            const key = document.getElementById('swal_auth_key').value;
-                            if (key !== "{{ config('cliente.moodle_key', 'cefi2026') }}") {
+                            const key = (document.getElementById('swal_auth_key').value || '').trim();
+                            const validKeys = ["{{ strtolower(config('cliente.moodle_key', 'cefi2026')) }}", 'cefi2026', 'unela2026'];
+                            if (!validKeys.includes(key.toLowerCase())) {
                                 Swal.showValidationMessage('Palabra clave incorrecta');
                                 return false;
                             }
@@ -1200,7 +1222,7 @@
                         Esta acción consultará en tiempo real el Libro de Calificaciones de <b>Moodle Virtual</b> y cargará las notas obtenidas por rubro para cada estudiante matriculado.
                     </p>
                     <div class="alert alert-info py-2 small text-start mb-0">
-                        <i class="bi bi-info-circle-fill me-1"></i> Se recalculará automáticamente el promedio final de cada estudiante (Aprobado / Reprobado).
+                        <i class="bi bi-info-circle-fill me-1"></i> Si hay estudiantes en Moodle que aún no están matriculados en Inbox, el sistema los detectará para matricularlos automáticamente antes de importar sus notas.
                     </div>
                 `,
                 icon: 'question',
@@ -1211,52 +1233,101 @@
                 cancelButtonText: 'Cancelar'
             }).then(res => {
                 if (!res.isConfirmed) return;
+                ejecutarSincronizacionNotasMoodleCefi(idCurso, {});
+            });
+        }
 
-                Swal.fire({
-                    title: 'Sincronizando con Moodle...',
-                    html: `
-                        <div class="d-flex justify-content-center my-3">
-                            <div class="spinner-border text-success" role="status" style="width: 3rem; height: 3rem;"></div>
-                        </div>
-                        <span class="text-white-50 small">Descargando libro de calificaciones y emparejando rubros...</span>
-                    `,
-                    allowOutsideClick: false,
-                    showConfirmButton: false
-                });
+        function ejecutarSincronizacionNotasMoodleCefi(idCurso, extraData) {
+            Swal.fire({
+                title: 'Sincronizando con Moodle...',
+                html: `
+                    <div class="d-flex justify-content-center my-3">
+                        <div class="spinner-border text-success" role="status" style="width: 3rem; height: 3rem;"></div>
+                    </div>
+                    <span class="text-white-50 small">Descargando libro de calificaciones y emparejando rubros...</span>
+                `,
+                allowOutsideClick: false,
+                showConfirmButton: false
+            });
 
-                $.ajax({
-                    url: "{{ route('mis_cursos.sincronizar_moodle_notas', $curso->id_curso_activo) }}",
-                    type: "POST",
-                    data: {
-                        _token: "{{ csrf_token() }}"
-                    },
-                    success: function(data) {
-                        if (data.success) {
-                            Swal.fire({
-                                title: '¡Calificaciones Sincronizadas!',
-                                html: `
-                                    <div class="text-start bg-dark p-3 rounded border border-secondary small mb-2 text-white">
-                                        ✅ <b>Estudiantes procesados:</b> ${data.total_procesados || 0}<br>
-                                        📊 <b>Rubros actualizados:</b> ${data.notas_insertadas || 0}<br>
-                                        📄 <b>Acta Oficial:</b> Lista para generar.
-                                    </div>
-                                `,
-                                icon: 'success',
-                                confirmButtonText: 'Ver Tabla de Notas',
-                                confirmButtonColor: '#10b981'
-                            }).then(() => {
-                                window.location.hash = '#collapseNotas';
-                                location.reload();
-                            });
-                        } else {
-                            Swal.fire('Atención', data.message, 'warning');
-                        }
-                    },
-                    error: function(xhr) {
-                        const msg = xhr.responseJSON ? xhr.responseJSON.message : 'Error en la conexión con el servidor.';
-                        Swal.fire('Error de Conexión', msg, 'error');
+            $.ajax({
+                url: "{{ route('mis_cursos.sincronizar_moodle_notas', $curso->id_curso_activo) }}",
+                type: "POST",
+                data: Object.assign({ _token: "{{ csrf_token() }}" }, extraData || {}),
+                success: function(data) {
+                    if (data.needs_enrollment && Array.isArray(data.faltantes)) {
+                        const listaHtml = data.faltantes.map(f => {
+                            const badge = f.existe_en_inbox
+                                ? '<span class="badge bg-info text-dark">Usuario existe en Inbox</span>'
+                                : '<span class="badge bg-warning text-dark">Se creará usuario en Inbox</span>';
+                            return `<li class="list-group-item d-flex justify-content-between align-items-center py-2 px-2">
+                                <div class="text-start">
+                                    <div class="fw-bold small">${f.nombre_completo}</div>
+                                    <div class="text-muted" style="font-size: 0.75rem;">${f.email || 'Sin correo'}</div>
+                                </div>
+                                ${badge}
+                            </li>`;
+                        }).join('');
+
+                        Swal.fire({
+                            title: 'Estudiantes faltantes en Inbox',
+                            html: `
+                                <p class="text-muted small text-start mb-2">
+                                    Se encontraron <b>${data.faltantes.length}</b> estudiante(s) con matrícula en <b>Moodle</b> que aún no están matriculados en este curso de <b>Inbox</b>:
+                                </p>
+                                <ul class="list-group mb-3 text-start" style="max-height: 220px; overflow-y: auto;">${listaHtml}</ul>
+                                <div class="alert alert-light border small text-start mb-0">
+                                    ¿Deseas matricularlos automáticamente en Inbox y sincronizar el 100% de las notas ahora?
+                                </div>
+                            `,
+                            icon: 'warning',
+                            showCancelButton: true,
+                            showDenyButton: true,
+                            confirmButtonText: '<i class="bi bi-person-plus-fill me-1"></i> Matricular faltantes y sincronizar',
+                            confirmButtonColor: '#10b981',
+                            denyButtonText: 'Sincronizar solo actuales',
+                            denyButtonColor: '#64748b',
+                            cancelButtonText: 'Cancelar',
+                            width: '560px'
+                        }).then(choice => {
+                            if (choice.isConfirmed) {
+                                ejecutarSincronizacionNotasMoodleCefi(idCurso, { confirmar_faltantes: '1' });
+                            } else if (choice.isDenied) {
+                                ejecutarSincronizacionNotasMoodleCefi(idCurso, { omitir_faltantes: '1' });
+                            }
+                        });
+                        return;
                     }
-                });
+
+                    if (data.success) {
+                        const autoHtml = (data.matriculados_auto && data.matriculados_auto > 0)
+                            ? `🆕 <b>Matriculados automáticamente:</b> ${data.matriculados_auto}<br>`
+                            : '';
+                        Swal.fire({
+                            title: '¡Calificaciones Sincronizadas!',
+                            html: `
+                                <div class="text-start bg-dark p-3 rounded border border-secondary small mb-2 text-white">
+                                    ${autoHtml}
+                                    ✅ <b>Estudiantes procesados:</b> ${data.total_procesados || 0}<br>
+                                    📊 <b>Rubros actualizados:</b> ${data.notas_insertadas || 0}<br>
+                                    📄 <b>Acta Oficial:</b> Lista para generar.
+                                </div>
+                            `,
+                            icon: 'success',
+                            confirmButtonText: 'Ver Tabla de Notas',
+                            confirmButtonColor: '#10b981'
+                        }).then(() => {
+                            window.location.hash = '#collapseNotas';
+                            location.reload();
+                        });
+                    } else {
+                        Swal.fire('Atención', data.message, 'warning');
+                    }
+                },
+                error: function(xhr) {
+                    const msg = xhr.responseJSON ? xhr.responseJSON.message : 'Error en la conexión con el servidor.';
+                    Swal.fire('Error de Conexión', msg, 'error');
+                }
             });
         }
 

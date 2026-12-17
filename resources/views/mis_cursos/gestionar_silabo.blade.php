@@ -312,7 +312,30 @@
             @if (Auth::user()->id_rol == 1)
                 <button type="button" class="btn btn-outline-primary rounded-pill px-4" onclick="abrirModalImportar()"><i class="bi bi-cloud-download me-2"></i> Importar</button>
             @endif
+            @if (!empty($silabos_clonables) && $silabos_clonables->count() > 0)
+                <button type="button" class="btn btn-outline-primary rounded-pill px-3 me-2" onclick="abrirModalClonarSilabo()">
+                    <i class="bi bi-copy me-1"></i> Importar de Edición Anterior
+                </button>
+            @endif
             <a href="{{ route('mis_cursos.ver', $curso->id_curso_activo) }}" class="btn btn-secondary rounded-pill px-4"><i class="bi bi-arrow-left me-2"></i> Volver</a>
+        </div>
+    </div>
+
+    @if (!empty($silabo_clonado_nombre))
+        <div class="alert alert-info border-0 shadow-sm rounded-4 d-flex align-items-center mb-4">
+            <i class="bi bi-copy fs-4 me-3"></i>
+            <div>Se importaron los datos desde <strong>{{ $silabo_clonado_nombre }}</strong>. Ajusta la fecha de inicio en el Cronograma y presiona <strong>GUARDAR CAMBIOS</strong> para aplicar.</div>
+        </div>
+    @endif
+
+    <div id="bannerBorradorLocal" class="alert alert-warning border-0 shadow-sm rounded-4 d-none align-items-center justify-content-between mb-4">
+        <div class="d-flex align-items-center">
+            <i class="bi bi-clock-history fs-4 me-3"></i>
+            <div>Se encontró un <strong>borrador local autoguardado</strong> (<span id="borradorLocalFecha"></span>). ¿Deseas restaurar los textos?</div>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-warning fw-bold rounded-pill px-3" onclick="restaurarBorradorLocal()">Restaurar</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="descartarBorradorLocal()">Descartar</button>
         </div>
     </div>
 
@@ -961,8 +984,90 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function _doSubmit() {
         if (typeof tinymce !== 'undefined') tinymce.triggerSave();
+        try { localStorage.removeItem('cefi_silabo_draft_{{ (int)$curso->id_curso_activo }}'); } catch (e) {}
         document.getElementById('formSilabo').submit();
     }
+
+    const SILABO_DRAFT_KEY = 'cefi_silabo_draft_{{ (int)$curso->id_curso_activo }}';
+    const SILABOS_CLONABLES = @json($silabos_clonables ?? []);
+
+    window.abrirModalClonarSilabo = function() {
+        const opts = (SILABOS_CLONABLES || []).map(s => {
+            const cod = s.codigo ? `[${s.codigo}] ` : '';
+            const prog = s.nombre_programa ? ` — ${s.nombre_programa}` : '';
+            return `<option value="${s.id_silabo}">${cod}${s.materia}${prog}</option>`;
+        }).join('');
+        Swal.fire({
+            title: 'Importar de Edición Anterior',
+            html: `
+                <p class="small text-muted text-start mb-2">Selecciona el sílabo base del cual deseas copiar descripción, contenidos, evaluación, cronograma y rúbricas:</p>
+                <select id="swal_clon_silabo" class="form-select">${opts}</select>
+            `,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Importar Datos',
+            confirmButtonColor: '#0d6efd',
+            cancelButtonText: 'Cancelar'
+        }).then(res => {
+            if (!res.isConfirmed) return;
+            const idSel = document.getElementById('swal_clon_silabo')?.value;
+            if (!idSel) return;
+            const url = new URL(window.location.href);
+            url.searchParams.set('clonar_desde', idSel);
+            window.location.href = url.toString();
+        });
+    };
+
+    window.restaurarBorradorLocal = function() {
+        try {
+            const raw = localStorage.getItem(SILABO_DRAFT_KEY);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            Object.entries(parsed.campos || {}).forEach(([name, val]) => {
+                const el = document.querySelector(`#formSilabo [name="${name}"]`);
+                if (el) {
+                    el.value = val;
+                    if (typeof tinymce !== 'undefined' && el.id && tinymce.get(el.id)) {
+                        tinymce.get(el.id).setContent(val);
+                    }
+                }
+            });
+            document.getElementById('bannerBorradorLocal')?.classList.add('d-none');
+            document.getElementById('bannerBorradorLocal')?.classList.remove('d-flex');
+            Swal.fire({ icon: 'success', title: 'Borrador restaurado', timer: 1600, showConfirmButton: false });
+        } catch (e) {}
+    };
+
+    window.descartarBorradorLocal = function() {
+        try { localStorage.removeItem(SILABO_DRAFT_KEY); } catch (e) {}
+        document.getElementById('bannerBorradorLocal')?.classList.add('d-none');
+        document.getElementById('bannerBorradorLocal')?.classList.remove('d-flex');
+    };
+
+    let cefiSilaboDirty = false;
+    document.getElementById('formSilabo')?.addEventListener('input', () => { cefiSilaboDirty = true; });
+    setInterval(() => {
+        if (!cefiSilaboDirty) return;
+        try {
+            if (typeof tinymce !== 'undefined') tinymce.triggerSave();
+            const campos = {};
+            document.querySelectorAll('#formSilabo textarea[name], #formSilabo input[type="text"][name]').forEach(el => {
+                if (el.name && !el.name.endsWith('[]')) campos[el.name] = el.value;
+            });
+            localStorage.setItem(SILABO_DRAFT_KEY, JSON.stringify({ ts: new Date().toLocaleTimeString(), campos }));
+        } catch (e) {}
+    }, 15000);
+
+    try {
+        const rawDraft = localStorage.getItem(SILABO_DRAFT_KEY);
+        if (rawDraft) {
+            const parsedDraft = JSON.parse(rawDraft);
+            const fechaEl = document.getElementById('borradorLocalFecha');
+            if (fechaEl) fechaEl.textContent = parsedDraft.ts || 'reciente';
+            const ban = document.getElementById('bannerBorradorLocal');
+            if (ban) { ban.classList.remove('d-none'); ban.classList.add('d-flex'); }
+        }
+    } catch (e) {}
 
     // Autocompletar fechas
     const cronoTable = document.getElementById('tablaCronograma');
@@ -1165,6 +1270,70 @@ function renderizarTablaRubrica(item) {
         html += `</tr>`;
     });
     table.innerHTML = html + `</tbody>`;
+    let alertBox = item.querySelector('.rubrica-moodle-alert');
+    if (!alertBox) {
+        alertBox = document.createElement('div');
+        alertBox.className = 'rubrica-moodle-alert mt-2';
+        table.parentNode.appendChild(alertBox);
+    }
+    validarOrdenRubricaItem(item);
+}
+
+function extraerPuntajesRubrica(columnas) {
+    return (columnas || []).map((col, idx) => {
+        const m = String(col || '').match(/\(\s*(\d+(?:[.,]\d+)?)\s*(?:pts?\.?|puntos?)?\s*\)/i);
+        if (m) return parseFloat(m[1].replace(',', '.'));
+        return (idx === (columnas.length - 1)) ? 0 : (columnas.length - idx);
+    });
+}
+
+function validarOrdenRubricaItem(item) {
+    const alertBox = item.querySelector('.rubrica-moodle-alert');
+    if (!alertBox) return;
+    let data;
+    try { data = JSON.parse(item.querySelector('.rubrica-json-input').value); } catch (e) { return; }
+    const cols = data.columnas || [];
+    if (cols.length <= 1) { alertBox.innerHTML = ''; return; }
+    const scores = extraerPuntajesRubrica(cols);
+    const ascendente = scores[0] < scores[scores.length - 1];
+    const ultimoNoCero = Math.abs(scores[scores.length - 1]) > 0.0001;
+
+    if (ascendente || ultimoNoCero) {
+        const motivos = [];
+        if (ascendente) motivos.push('los niveles están de menor a mayor (Moodle requiere <b>mayor a menor</b>)');
+        if (ultimoNoCero) motivos.push(`la última columna termina en <b>${scores[scores.length - 1]}</b> (Moodle exige <b>0</b>)`);
+        alertBox.innerHTML = `<div class="alert alert-warning py-2 px-3 small mb-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="bi bi-exclamation-triangle-fill me-1"></i> Atención Moodle: ${motivos.join(' y ')}.</span>
+            <button type="button" class="btn btn-sm btn-warning fw-bold rounded-pill px-3" onclick="corregirOrdenRubricaItem(this)">
+                <i class="bi bi-magic me-1"></i> Ordenar Mayor → Menor y fijar 0 pts
+            </button>
+        </div>`;
+    } else {
+        alertBox.innerHTML = `<div class="small text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i> Lista para Moodle (Mayor → Menor, termina en 0 pts)</div>`;
+    }
+}
+
+function corregirOrdenRubricaItem(btn) {
+    const item = btn.closest('.rubrica-item');
+    const input = item.querySelector('.rubrica-json-input');
+    const data = JSON.parse(input.value);
+    const cols = data.columnas || [];
+    if (cols.length <= 1) return;
+    const scores = extraerPuntajesRubrica(cols);
+    if (scores[0] < scores[scores.length - 1]) {
+        data.columnas = cols.slice().reverse();
+        (data.filas || []).forEach(f => {
+            if (Array.isArray(f.valores)) f.valores = f.valores.slice().reverse();
+        });
+    }
+    const lastIdx = data.columnas.length - 1;
+    if (/\(\s*[\d.,]+(?:\s*(?:pts?\.?|puntos?))?\s*\)/i.test(data.columnas[lastIdx])) {
+        data.columnas[lastIdx] = data.columnas[lastIdx].replace(/\(\s*[\d.,]+(?:\s*(?:pts?\.?|puntos?))?\s*\)/i, '(0)');
+    } else {
+        data.columnas[lastIdx] = `${data.columnas[lastIdx].trim()} (0)`;
+    }
+    input.value = JSON.stringify(data);
+    renderizarTablaRubrica(item);
 }
 
 function actualizarJSONRubrica(el, type, idx, idx2) {
@@ -1174,6 +1343,7 @@ function actualizarJSONRubrica(el, type, idx, idx2) {
     if (type === 'row_name') data.filas[idx].criterio = el.value;
     if (type === 'val') data.filas[idx].valores[idx2] = el.value;
     item.querySelector('.rubrica-json-input').value = JSON.stringify(data);
+    if (type === 'col') validarOrdenRubricaItem(item);
 }
 
 function agregarFilaRubrica(btn) {
