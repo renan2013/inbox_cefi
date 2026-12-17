@@ -2189,9 +2189,9 @@ class BoletaController extends Controller
             ], 422);
         }
 
-        $masterKey = config('cliente.moodle_key', 'cefi2026');
+        $masterKey = (string) config('cliente.moodle_key', 'cefi2026');
         $claveValida = false;
-        if ($adminPassword === $masterKey || $adminPassword === 'unela2026') {
+        if (strcasecmp($adminPassword, $masterKey) === 0 || strcasecmp($adminPassword, 'unela2026') === 0) {
             $claveValida = true;
         } elseif (auth()->check() && \Illuminate\Support\Facades\Hash::check($adminPassword, auth()->user()->password)) {
             $claveValida = true;
