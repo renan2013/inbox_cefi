@@ -912,8 +912,8 @@
                                 <div class="p-2 rounded border ${check_s ? 'bg-info border-info text-white' : 'bg-light text-muted'}" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer;" onclick="toggleHito('listo')" title="Sílabo Terminado">
                                     <span class="fw-bold">S</span>
                                 </div>
-                                <div class="p-2 rounded border ${check_pdf ? 'bg-danger border-danger text-white' : 'bg-light text-muted'}" style="width: 44px; height: 40px; display: flex; align-items: center; justify-content: center;" title="${check_pdf ? 'PDF del Sílabo Generado' : 'PDF del Sílabo Pendiente'}">
-                                    <span class="fw-bold small">PDF</span>
+                                <div class="p-2 rounded border ${check_pdf ? 'bg-danger border-danger text-white' : 'bg-light text-muted'}" style="width: 48px; height: 40px; display: flex; align-items: center; justify-content: center;" title="${check_pdf ? 'PDF del Sílabo Generado' : 'PDF del Sílabo Pendiente'}">
+                                    <span class="fw-bold" style="font-size: 0.72rem; white-space: nowrap;">PDF</span>
                                 </div>
                                 <div class="p-2 rounded border ${check_r ? 'bg-primary border-primary text-white' : 'bg-light text-muted'}" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer;" onclick="toggleHito('recursos')" title="Recursos Drive Listos">
                                     <span class="fw-bold">R</span>
@@ -930,7 +930,7 @@
                                 </div>
                                 <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
                                     <span><i class="bi ${check_pdf ? 'bi-check-circle-fill text-success' : 'bi-x-circle-fill text-danger'} me-2"></i>PDF del Sílabo</span>
-                                    ${check_pdf ? '<span class="badge bg-success-subtle text-success">Generado</span>' : '<a href="{{ route('mis_cursos.silabo_pdf', $curso->id_curso_activo) }}" target="_blank" class="btn btn-xs btn-outline-danger py-0 px-2">Generar PDF</a>'}
+                                    ${check_pdf ? '<span class="badge bg-success-subtle text-success">Generado</span>' : '<a href="{{ route('mis_cursos.silabo_pdf', $curso->id_curso_activo) }}" target="_blank" class="btn btn-xs btn-outline-danger py-0 px-2 text-nowrap">Generar PDF</a>'}
                                 </div>
                                 <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
                                     <span><i class="bi ${eval_ok ? 'bi-check-circle-fill text-success' : 'bi-exclamation-triangle-fill text-warning'} me-2"></i>Evaluación (${eval_total_pct}%)</span>
