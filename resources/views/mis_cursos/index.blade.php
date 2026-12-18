@@ -190,14 +190,15 @@
                         <div class="d-flex flex-column gap-1 mb-2">
                             @foreach ($periodos as $idx => $p)
                                 @php $checked = in_array($p, $periodos_seleccionados ?? [], true); @endphp
-                                <label class="form-check d-flex align-items-center gap-2 px-2 py-1 rounded-2 mb-0" style="cursor: pointer;" for="chk-cefi-periodo-{{ $idx }}">
-                                    <input class="form-check-input mt-0 chk-periodo-item"
+                                <label class="d-flex align-items-center gap-2 px-2 py-2 rounded-2 mb-0" style="cursor: pointer;" for="chk-cefi-periodo-{{ $idx }}">
+                                    <input class="form-check-input m-0 flex-shrink-0 chk-periodo-item"
+                                           style="width: 1.15em; height: 1.15em; cursor: pointer; border: 1.5px solid #64748b;"
                                            type="checkbox"
                                            name="periodos[]"
                                            value="{{ $p }}"
                                            id="chk-cefi-periodo-{{ $idx }}"
                                            {{ $checked ? 'checked' : '' }}>
-                                    <span class="form-check-label small text-white">{{ $p }}</span>
+                                    <span class="small text-white">{{ $p }}</span>
                                 </label>
                             @endforeach
                         </div>
