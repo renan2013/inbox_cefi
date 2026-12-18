@@ -410,6 +410,15 @@
             <p class="text-muted mb-0 small mt-1">Código: <strong class="text-dark">{{ $curso->codigo }}</strong> | {{ $nombrePrograma }}</p>
         </div>
         <div class="d-flex flex-wrap gap-2 mt-3 mt-md-0">
+            @if (!empty($id_curso_ctx) && $id_curso_ctx > 0)
+                <a href="{{ route('mis_cursos.ver', $id_curso_ctx) }}" class="btn btn-success btn-action shadow-sm fw-bold">
+                    <i class="bi bi-arrow-left-circle-fill me-1"></i> Volver al Curso
+                </a>
+            @elseif (!empty($id_curso_activo_enlace) && $id_curso_activo_enlace > 0)
+                <a href="{{ route('mis_cursos.ver', $id_curso_activo_enlace) }}" class="btn btn-outline-success btn-action shadow-sm fw-bold">
+                    <i class="bi bi-box-arrow-up-right me-1"></i> Ir al Curso Activo
+                </a>
+            @endif
             <a href="{{ route('cursos.descriptor_doc', $curso->id_plan) }}" class="btn btn-outline-primary btn-action shadow-sm fw-bold">
                 <i class="bi bi-file-earmark-word-fill me-1"></i> Descargar Word
             </a>

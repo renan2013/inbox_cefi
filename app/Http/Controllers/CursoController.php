@@ -671,7 +671,23 @@ class CursoController extends Controller
             }
         }
 
-        return view('cursos.show', compact('curso', 'silabo', 'evaluaciones_ver', 'cronograma_ver', 'rubricas_ver'));
+        $id_curso_ctx = intval(request()->get('id_curso', 0));
+        $id_curso_activo_enlace = $id_curso_ctx;
+        if ($id_curso_activo_enlace <= 0) {
+            try {
+                $ca = DB::table('cursos_activos')
+                    ->where('id_plan', $id)
+                    ->orderBy('id_curso_activo', 'desc')
+                    ->first();
+                if ($ca) {
+                    $id_curso_activo_enlace = (int)$ca->id_curso_activo;
+                }
+            } catch (\Throwable $e) {
+                $id_curso_activo_enlace = 0;
+            }
+        }
+
+        return view('cursos.show', compact('curso', 'silabo', 'evaluaciones_ver', 'cronograma_ver', 'rubricas_ver', 'id_curso_ctx', 'id_curso_activo_enlace'));
     }
 
     /**
