@@ -901,12 +901,9 @@
                     Swal.fire({
                         title: 'Sincronizar con {{ config('cliente.nombre', 'CEFI') }} Virtual',
                         html: `
-                            <div class="mb-4 text-center">
-                                <div class="d-inline-flex p-3 rounded-circle bg-light bg-opacity-10 mb-3">
-                                    <i class="bi bi-cloud-arrow-up-fill text-success fs-1"></i>
-                                </div>
-                                <h5 class="fw-bold">Bóveda de Sincronización</h5>
-                                <p class="text-muted small">Configure el destino y valide con su clave maestra.</p>
+                            <div class="mb-2 text-center">
+                                <h5 class="fw-bold mb-1">Bóveda de Sincronización</h5>
+                                <p class="text-muted small mb-0">Configure el destino y valide con su clave maestra.</p>
                             </div>
 
                             <div class="d-flex justify-content-center gap-2 mb-3">
