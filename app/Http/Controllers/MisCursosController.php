@@ -45,20 +45,28 @@ class MisCursosController extends Controller
             $periodo_sugerido = "III Cuatrimestre " . $anio;
         }
 
-        $periodo_actual = $request->get('periodo', '');
-        if (empty($periodo_actual)) {
+        $periodos_seleccionados = [];
+        $reqPeriodos = $request->input('periodos', []);
+        if (is_array($reqPeriodos) && !empty($reqPeriodos)) {
+            $periodos_seleccionados = array_values(array_unique(array_filter(array_map('trim', $reqPeriodos), fn($v) => $v !== '')));
+        } elseif (!empty($request->get('periodo'))) {
+            $periodos_seleccionados = [trim($request->get('periodo'))];
+        }
+
+        if (empty($periodos_seleccionados)) {
             if (in_array($periodo_sugerido, $periodos)) {
-                $periodo_actual = $periodo_sugerido;
+                $periodos_seleccionados = [$periodo_sugerido];
             } elseif (!empty($periodos)) {
-                $periodo_actual = $periodos[0];
+                $periodos_seleccionados = [$periodos[0]];
             } else {
-                $periodo_actual = $periodo_sugerido;
+                $periodos_seleccionados = [$periodo_sugerido];
             }
         }
+        $periodo_actual = implode(', ', $periodos_seleccionados);
 
         // Obtener cursos
         $query = CursoActivo::with(['planEstudio.programa', 'profesor'])
-            ->where('periodo', $periodo_actual);
+            ->whereIn('periodo', $periodos_seleccionados);
 
         if (!$es_admin) {
             $query->where('id_profesor', $usuario_id);
@@ -66,7 +74,7 @@ class MisCursosController extends Controller
 
         $cursos = $query->orderBy('horario', 'asc')->get();
 
-        return view('mis_cursos.index', compact('cursos', 'periodos', 'periodo_actual', 'es_admin'));
+        return view('mis_cursos.index', compact('cursos', 'periodos', 'periodo_actual', 'periodos_seleccionados', 'es_admin'));
     }
 
     /**

@@ -158,13 +158,69 @@
             </div>
             
             <div>
-                <form action="{{ route('mis_cursos.index') }}" method="GET">
-                    <select name="periodo" class="form-select form-select-custom" onchange="this.form.submit()">
-                        @foreach ($periodos as $p)
-                            <option value="{{ $p }}" {{ $p === $periodo_actual ? 'selected' : '' }}>{{ $p }}</option>
-                        @endforeach
-                    </select>
+                @php
+                    $totalDisp = count($periodos);
+                    $totalSel = count($periodos_seleccionados ?? []);
+                    if ($totalSel === 1) {
+                        $textoBtnPeriodo = $periodos_seleccionados[0];
+                    } elseif ($totalDisp > 0 && $totalSel >= $totalDisp) {
+                        $textoBtnPeriodo = "Todos los períodos ({$totalSel})";
+                    } else {
+                        $textoBtnPeriodo = "{$totalSel} períodos seleccionados";
+                    }
+                @endphp
+                <form action="{{ route('mis_cursos.index') }}" method="GET" id="form-filtro-periodos" class="dropdown">
+                    <button type="button"
+                            class="form-select form-select-custom text-start d-flex align-items-center justify-content-between"
+                            style="min-width: 260px;"
+                            data-bs-toggle="dropdown"
+                            data-bs-auto-close="outside"
+                            aria-expanded="false">
+                        <span class="text-truncate" style="max-width: 220px;">{{ $textoBtnPeriodo }}</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end p-2 shadow-lg" style="min-width: 280px; max-height: 340px; overflow-y: auto; background-color: var(--card-dark); border: 1px solid var(--border-dark);">
+                        <div class="d-flex justify-content-between align-items-center px-2 pb-2 mb-2" style="border-bottom: 1px solid var(--border-dark);">
+                            <span class="small fw-bold text-white-50">Seleccionar períodos</span>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-info" onclick="toggleTodosPeriodos(true)">Todos</button>
+                                <span class="text-white-50 small">|</span>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-secondary" onclick="toggleTodosPeriodos(false)">Limpiar</button>
+                            </div>
+                        </div>
+                        <div class="d-flex flex-column gap-1 mb-2">
+                            @foreach ($periodos as $idx => $p)
+                                @php $checked = in_array($p, $periodos_seleccionados ?? [], true); @endphp
+                                <label class="form-check d-flex align-items-center gap-2 px-2 py-1 rounded-2 mb-0" style="cursor: pointer;" for="chk-cefi-periodo-{{ $idx }}">
+                                    <input class="form-check-input mt-0 chk-periodo-item"
+                                           type="checkbox"
+                                           name="periodos[]"
+                                           value="{{ $p }}"
+                                           id="chk-cefi-periodo-{{ $idx }}"
+                                           {{ $checked ? 'checked' : '' }}>
+                                    <span class="form-check-label small text-white">{{ $p }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        <div class="pt-2" style="border-top: 1px solid var(--border-dark);">
+                            <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">
+                                <i class="bi bi-funnel-fill me-1"></i> Mostrar seleccionados
+                            </button>
+                        </div>
+                    </div>
                 </form>
+                <script>
+                    function toggleTodosPeriodos(marcar) {
+                        document.querySelectorAll('.chk-periodo-item').forEach(function(chk) {
+                            chk.checked = marcar;
+                        });
+                    }
+                    document.getElementById('form-filtro-periodos')?.addEventListener('submit', function(e) {
+                        if (document.querySelectorAll('.chk-periodo-item:checked').length === 0) {
+                            e.preventDefault();
+                            alert('Seleccione al menos un período para mostrar.');
+                        }
+                    });
+                </script>
             </div>
         </div>
 
