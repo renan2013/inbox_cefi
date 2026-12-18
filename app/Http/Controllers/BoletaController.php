@@ -791,29 +791,13 @@ class BoletaController extends Controller
             $id_plan = (int)$id_plan;
 
             try {
-                // 1. Buscar o crear curso activo para el periodo
+                // 1. Buscar curso activo existente para el periodo (sin crear cursos fantasma)
                 $cursoActivo = DB::table('cursos_activos')
                     ->where('id_plan', $id_plan)
                     ->whereRaw('TRIM(periodo) = TRIM(?)', [$periodo])
                     ->first();
 
-                $id_curso_activo = null;
-                if ($cursoActivo) {
-                    $id_curso_activo = $cursoActivo->id_curso_activo;
-                } else {
-                    $dataCurso = [
-                        'id_plan' => $id_plan,
-                        'periodo' => $periodo,
-                        'id_profesor' => null,
-                    ];
-                    if (Schema::hasColumn('cursos_activos', 'fecha_inicio')) {
-                        $dataCurso['fecha_inicio'] = Carbon::now()->toDateString();
-                    }
-                    if (Schema::hasColumn('cursos_activos', 'en_supervision')) {
-                        $dataCurso['en_supervision'] = 1;
-                    }
-                    $id_curso_activo = DB::table('cursos_activos')->insertGetId($dataCurso, 'id_curso_activo');
-                }
+                $id_curso_activo = $cursoActivo ? $cursoActivo->id_curso_activo : null;
 
                 if (!$id_curso_activo) {
                     continue;
