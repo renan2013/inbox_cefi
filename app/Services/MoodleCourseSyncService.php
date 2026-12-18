@@ -680,4 +680,22 @@ class MoodleCourseSyncService
             'courseid' => $moodle_course_id,
         ]);
     }
+
+    /**
+     * Ejecuta auditoría QA post-sincronización de un curso en Moodle.
+     */
+    public static function testCourseQa(int $id_curso, int $moodle_id = 0): array
+    {
+        if ($moodle_id <= 0) {
+            $curso = CursoActivo::find($id_curso);
+            $moodle_id = (int) ($curso->id_moodle ?? ($curso->moodle_course_id ?? 0));
+        }
+        if ($moodle_id <= 0) {
+            return ['success' => false, 'message' => 'Este curso aún no tiene un ID de Moodle asociado.'];
+        }
+        return self::callBridge([
+            'action' => 'test_course_qa',
+            'courseid' => $moodle_id,
+        ]);
+    }
 }

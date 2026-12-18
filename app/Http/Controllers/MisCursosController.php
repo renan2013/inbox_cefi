@@ -847,6 +847,11 @@ class MisCursosController extends Controller
             return response()->json(\App\Services\MoodleCourseSyncService::syncWeek((int) $id, $weekIdx));
         }
 
+        if ($step === 'qa') {
+            $moodleId = (int) $request->input('moodle_id', 0);
+            return response()->json(\App\Services\MoodleCourseSyncService::testCourseQa((int) $id, $moodleId));
+        }
+
         return response()->json(['success' => false, 'message' => 'Paso de sincronización inválido.']);
     }
 

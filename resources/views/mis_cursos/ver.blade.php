@@ -289,6 +289,12 @@
                                             <i class="bi bi-cloud-arrow-up text-success fs-4 d-block mb-1"></i>
                                             <span class="small fw-bold">Moodle</span>
                                         </button>
+                                        @if (!empty($curso->id_moodle))
+                                            <button type="button" class="btn btn-action-vertical" onclick="testearCursoMoodleCefi({{ (int)$curso->id_moodle }})" title="Auditar Curso en Moodle (QA)">
+                                                <i class="bi bi-clipboard2-check text-info fs-4 d-block mb-1"></i>
+                                                <span class="small fw-bold">Test QA</span>
+                                            </button>
+                                        @endif
                                     @else
                                         <button type="button" class="btn btn-action-vertical opacity-50" disabled title="Integración con Moodle inactiva">
                                             <i class="bi bi-cloud-arrow-up text-muted fs-4 d-block mb-1"></i>
@@ -1007,12 +1013,93 @@
             });
         }
 
+        function renderizarReporteQACefi(checks) {
+            const rows = (checks || []).map(c => {
+                const icon = c.status === 'ok'
+                    ? '<i class="bi bi-check-circle-fill text-success fs-5"></i>'
+                    : (c.status === 'fail' ? '<i class="bi bi-x-circle-fill text-danger fs-5"></i>' : '<i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>');
+                return `<div class="list-group-item d-flex align-items-start gap-2 py-2 px-3 text-start">
+                    <div class="mt-1">${icon}</div>
+                    <div>
+                        <div class="fw-bold small text-dark">${c.label}</div>
+                        <div class="text-muted" style="font-size: 0.78rem;">${c.detail}</div>
+                    </div>
+                </div>`;
+            }).join('');
+            return `<div class="list-group list-group-flush border rounded-3 text-start mt-2">${rows}</div>`;
+        }
+
+        function testearCursoMoodleCefi(moodleId) {
+            Swal.fire({
+                title: 'Auditando Curso en Moodle...',
+                html: 'Comprobando foros, rúbricas, tareas, quizzes, videos y libro de calificaciones...',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+            $.ajax({
+                url: "{{ route('mis_cursos.sincronizar_moodle', $curso->id_curso_activo) }}",
+                type: 'POST',
+                data: {
+                    _token: '{{ csrf_token() }}',
+                    step: 'qa',
+                    moodle_id: moodleId,
+                    key: "{{ config('cliente.moodle_key', 'cefi2026') }}"
+                },
+                dataType: 'json',
+                success: function(qaRes) {
+                    if (!qaRes || !qaRes.success) {
+                        Swal.fire('Error en Auditoría QA', (qaRes && qaRes.message) ? qaRes.message : 'No se pudo auditar el curso.', 'error');
+                        return;
+                    }
+                    Swal.fire({
+                        title: qaRes.overall_ok ? '✅ Curso Aprobado (QA)' : '⚠️ Auditoría QA con Observaciones',
+                        html: renderizarReporteQACefi(qaRes.checks || []),
+                        icon: qaRes.overall_ok ? 'success' : 'warning',
+                        width: '600px',
+                        showCancelButton: true,
+                        confirmButtonText: '<i class="bi bi-box-arrow-up-right me-1"></i> Abrir en Moodle',
+                        confirmButtonColor: '#10b981',
+                        cancelButtonText: 'Cerrar'
+                    }).then(r => {
+                        if (r.isConfirmed) {
+                            window.open(`{{ config('cliente.campus_virtual', 'https://virtual.cefi.cr') }}/course/view.php?id=${moodleId}`, '_blank');
+                        }
+                    });
+                },
+                error: function() {
+                    Swal.fire('Error de Conexión', 'No se pudo conectar con Moodle.', 'error');
+                }
+            });
+        }
+
         async function syncWeeks(weekIdx, totalWeeks, moodleId, key) {
             if (weekIdx >= totalWeeks) {
+                Swal.update({
+                    title: 'Paso Final: Auditando Curso en Moodle (QA)...',
+                    html: 'Verificando foros, rúbricas, tareas, quizzes, videos y calificaciones...'
+                });
+                let qaHtml = '';
+                let qaOk = true;
+                try {
+                    const qaRes = await $.ajax({
+                        url: "{{ route('mis_cursos.sincronizar_moodle', $curso->id_curso_activo) }}",
+                        type: 'POST',
+                        data: { _token: '{{ csrf_token() }}', step: 'qa', moodle_id: moodleId, key: key },
+                        dataType: 'json'
+                    });
+                    if (qaRes && qaRes.success && Array.isArray(qaRes.checks)) {
+                        qaOk = !!qaRes.overall_ok;
+                        qaHtml = renderizarReporteQACefi(qaRes.checks);
+                    }
+                } catch (e_qa) {
+                    qaHtml = '<div class="alert alert-warning small mt-2 mb-0">Sincronizado, pero no se pudo ejecutar el reporte QA automático.</div>';
+                }
+
                 Swal.fire({
-                    title: '¡Sincronización Exitosa!',
-                    text: 'El curso y todas sus actividades han sido creados en Moodle.',
-                    icon: 'success',
+                    title: qaOk ? '¡Sincronización y QA Exitosos!' : 'Sincronizado con Observaciones QA',
+                    html: `<p class="small text-muted mb-2">El curso y todas sus actividades fueron creados en Moodle.</p>${qaHtml}`,
+                    icon: qaOk ? 'success' : 'warning',
+                    width: '600px',
                     showCancelButton: true,
                     confirmButtonText: '<i class="bi bi-box-arrow-up-right me-2"></i> IR AL CURSO',
                     confirmButtonColor: '#10b981',
