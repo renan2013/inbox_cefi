@@ -428,9 +428,6 @@
             <a href="{{ route('cursos.edit', $curso->id_plan) }}" class="btn btn-warning btn-action text-dark fw-bold shadow-sm">
                 <i class="bi bi-pencil-square me-1"></i> Editar Curso
             </a>
-            <a href="{{ route('cursos.index') }}" class="btn btn-secondary btn-action shadow-sm">
-                <i class="bi bi-arrow-left me-1"></i> Volver a Cursos
-            </a>
         </div>
     </div>
 
