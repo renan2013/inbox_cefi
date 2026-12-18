@@ -940,6 +940,13 @@
                                 </div>
                             </div>
 
+                            <div class="alert alert-light border border-success-subtle bg-success bg-opacity-10 py-2 px-3 small text-dark mb-3 text-start">
+                                @if (!empty($curso->planEstudio->programa->categoria))
+                                    <div class="mb-1"><i class="bi bi-tag-fill text-success me-1"></i> <strong>Categoría del Programa:</strong> <span class="badge bg-success text-white">{{ $curso->planEstudio->programa->categoria }}</span></div>
+                                @endif
+                                <div><i class="bi bi-mortarboard-fill text-success me-1"></i> <strong>Programa / Carrera:</strong> {{ $curso->planEstudio->programa->nombre_programa ?? '' }}</div>
+                            </div>
+
                             <div class="text-start mb-3">
                                 <label class="form-label small fw-bold text-muted">Categoría en Moodle</label>
                                 <select id="swal_cat_id" class="form-select bg-dark text-white border-secondary">
