@@ -880,12 +880,13 @@
             Swal.fire({ title: 'Conectando con Moodle...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
             const check_s = {{ $curso->check_listo ? 1 : 0 }};
+            const check_pdf = {{ !empty($h_pdf_silabo) ? 1 : 0 }};
             const check_r = {{ $curso->check_recursos ? 1 : 0 }};
             const check_p = {{ $curso->check_portada ? 1 : 0 }};
             const check_e = {{ $curso->check_estudiantes ? 1 : 0 }};
             const eval_total_pct = {{ round(collect($rubros ?? [])->sum('porcentaje'), 2) }};
             const eval_ok = Math.round(eval_total_pct) === 100;
-            const all_ready = Boolean(check_s && check_r && check_p);
+            const all_ready = Boolean(check_s && check_pdf && check_r && check_p);
 
             $.ajax({
                 url: "{{ route('mis_cursos.moodle_categories') }}",
@@ -911,6 +912,9 @@
                                 <div class="p-2 rounded border ${check_s ? 'bg-info border-info text-white' : 'bg-light text-muted'}" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer;" onclick="toggleHito('listo')" title="Sílabo Terminado">
                                     <span class="fw-bold">S</span>
                                 </div>
+                                <div class="p-2 rounded border ${check_pdf ? 'bg-danger border-danger text-white' : 'bg-light text-muted'}" style="width: 44px; height: 40px; display: flex; align-items: center; justify-content: center;" title="${check_pdf ? 'PDF del Sílabo Generado' : 'PDF del Sílabo Pendiente'}">
+                                    <span class="fw-bold small">PDF</span>
+                                </div>
                                 <div class="p-2 rounded border ${check_r ? 'bg-primary border-primary text-white' : 'bg-light text-muted'}" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer;" onclick="toggleHito('recursos')" title="Recursos Drive Listos">
                                     <span class="fw-bold">R</span>
                                 </div>
@@ -923,6 +927,10 @@
                                 <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
                                     <span><i class="bi ${check_s ? 'bi-check-circle-fill text-success' : 'bi-x-circle-fill text-danger'} me-2"></i>Sílabo Oficial</span>
                                     ${check_s ? '<span class="badge bg-success-subtle text-success">Listo</span>' : '<a href="{{ route('mis_cursos.gestionar_silabo', $curso->id_curso_activo) }}" class="btn btn-xs btn-outline-primary py-0 px-2">Completar</a>'}
+                                </div>
+                                <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
+                                    <span><i class="bi ${check_pdf ? 'bi-check-circle-fill text-success' : 'bi-x-circle-fill text-danger'} me-2"></i>PDF del Sílabo</span>
+                                    ${check_pdf ? '<span class="badge bg-success-subtle text-success">Generado</span>' : '<a href="{{ route('mis_cursos.silabo_pdf', $curso->id_curso_activo) }}" target="_blank" class="btn btn-xs btn-outline-danger py-0 px-2">Generar PDF</a>'}
                                 </div>
                                 <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
                                     <span><i class="bi ${eval_ok ? 'bi-check-circle-fill text-success' : 'bi-exclamation-triangle-fill text-warning'} me-2"></i>Evaluación (${eval_total_pct}%)</span>
@@ -957,7 +965,7 @@
                                 <input type="password" id="swal_auth_key" class="form-control text-center fs-5 bg-dark text-white border-secondary" placeholder="Palabra Clave" style="letter-spacing: 0.3rem;">
                             </div>
                             
-                            ${!all_ready ? '<div class="alert alert-warning py-2 px-3 mt-3 small mb-0 border-0 shadow-sm"><i class="bi bi-exclamation-triangle-fill me-2"></i>Debe completar los hitos del curso (S, R, P) para iniciar.</div>' : ''}
+                            ${!all_ready ? '<div class="alert alert-warning py-2 px-3 mt-3 small mb-0 border-0 shadow-sm"><i class="bi bi-exclamation-triangle-fill me-2"></i>Debe completar los 4 hitos del curso (S, PDF, R, P) para iniciar.</div>' : ''}
                         `,
                         showCancelButton: true,
                         confirmButtonText: 'Iniciar Sincronización',

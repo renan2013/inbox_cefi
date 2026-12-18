@@ -127,6 +127,8 @@ class MisCursosController extends Controller
             ->where('estado', 'pendiente')
             ->count();
 
+        $h_pdf_silabo = (file_exists(public_path("uploads/silabos/silabo_curso_{$id}.pdf")) || !empty($curso->planEstudio->fecha_descriptor_pdf)) ? 1 : 0;
+
         return view('mis_cursos.ver', compact(
             'curso', 
             'rubros', 
@@ -135,7 +137,8 @@ class MisCursosController extends Controller
             'facturas', 
             'recursos_drive', 
             'revisiones_pendientes',
-            'es_admin'
+            'es_admin',
+            'h_pdf_silabo'
         ));
     }
 
@@ -1716,6 +1719,12 @@ class MisCursosController extends Controller
      */
     public function verSilaboPdf($id)
     {
+        $curso = CursoActivo::find($id);
+        if ($curso && $curso->id_plan) {
+            DB::table('plan_estudios')
+                ->where('id_plan', $curso->id_plan)
+                ->update(['fecha_descriptor_pdf' => Carbon::now()]);
+        }
         return \App\Services\SilaboPdfService::generar((int)$id);
     }
 
