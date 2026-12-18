@@ -8,6 +8,8 @@ use App\Models\FacturaProfesor;
 use App\Models\RevisionCurso;
 use App\Models\Usuario;
 use App\Mail\GradeMail;
+use App\Services\ClienteService;
+use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -915,7 +917,110 @@ class MisCursosController extends Controller
             'creado_por' => Auth::id()
         ]);
 
-        return response()->json(['success' => true, 'message' => 'Observación guardada.']);
+        $emailEnviado = false;
+        $whatsappEnviado = false;
+        $whatsappSinNumero = false;
+
+        $curso = CursoActivo::with(['planEstudio', 'profesor'])->find($id);
+        if ($curso && $curso->profesor) {
+            $prof = $curso->profesor;
+            $profNombre = trim(($prof->nombre ?? '') . ' ' . ($prof->apellidos ?? ''));
+            $codigo = $curso->planEstudio->codigo ?? '';
+            $materia = $curso->planEstudio->materia ?? 'Curso';
+            $materiaLabel = trim(($codigo ? $codigo . ' - ' : '') . $materia);
+            $periodoLabel = $curso->periodo ?? '';
+            $cursoUrl = url('/mis-cursos/' . $id);
+            $institucion = ClienteService::nombre();
+            $sugerenciaText = (string)$request->sugerencia;
+
+            // 1. Enviar notificación por correo electrónico al profesor
+            if (!empty($prof->email) && filter_var($prof->email, FILTER_VALIDATE_EMAIL)) {
+                try {
+                    $obsHtml = nl2br(e($sugerenciaText));
+                    $profHtml = e($profNombre ?: 'Profesor(a)');
+                    $matHtml = e($materiaLabel);
+                    $perHtml = e($periodoLabel);
+                    $instHtml = e($institucion);
+
+                    $html = "
+                    <div style='font-family: Arial, sans-serif; color: #333; max-width: 620px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;'>
+                        <div style='background: #0d3b66; color: #ffffff; padding: 18px 24px;'>
+                            <h2 style='margin: 0; font-size: 18px;'>Supervisión Académica — {$instHtml}</h2>
+                        </div>
+                        <div style='padding: 22px 24px; background: #ffffff;'>
+                            <p style='margin-top: 0;'>Estimado(a) <strong>{$profHtml}</strong>,</p>
+                            <p>Se ha registrado una nueva observación o recomendación académica para su curso:</p>
+                            <div style='background: #f8fafc; border-left: 4px solid #0d3b66; padding: 12px 16px; margin: 14px 0; border-radius: 4px;'>
+                                <p style='margin: 0 0 6px 0;'><strong>Curso:</strong> {$matHtml}</p>
+                                <p style='margin: 0;'><strong>Período:</strong> {$perHtml}</p>
+                            </div>
+                            <p style='margin-bottom: 6px;'><strong>Detalle de la observación:</strong></p>
+                            <div style='background: #fffbeb; border: 1px solid #fde68a; padding: 14px; border-radius: 6px; color: #1e293b;'>
+                                {$obsHtml}
+                            </div>
+                            <p style='margin-top: 20px;'>
+                                <a href='{$cursoUrl}' style='display: inline-block; background: #0d6efd; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: bold;'>Revisar y marcar como resuelta</a>
+                            </p>
+                            <p style='font-size: 12px; color: #64748b; margin-top: 22px; margin-bottom: 0;'>
+                                Este es un mensaje automático del Sistema Inbox {$instHtml}.
+                            </p>
+                        </div>
+                    </div>";
+
+                    $asunto = "Nueva Observación Académica: {$materiaLabel}";
+                    Mail::html($html, function ($message) use ($prof, $asunto, $filePath) {
+                        $message->to($prof->email)->subject($asunto);
+                        if (!empty($filePath)) {
+                            $absCap = public_path($filePath);
+                            if (file_exists($absCap)) {
+                                $message->attach($absCap);
+                            }
+                        }
+                    });
+                    $emailEnviado = true;
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Error enviando email de revisión académica: ' . $e->getMessage());
+                }
+            }
+
+            // 2. Enviar notificación por WhatsApp vía n8n al profesor
+            if (!empty($prof->telefono)) {
+                try {
+                    $waMsg = "📋 *{$institucion} - Supervisión Académica*\n\n"
+                        . "Estimado(a) profesor(a) *" . ($profNombre ?: 'Docente') . "*,\n\n"
+                        . "Se ha registrado una nueva observación en su curso:\n"
+                        . "📚 *Curso:* {$materiaLabel}\n"
+                        . ($periodoLabel ? "📅 *Período:* {$periodoLabel}\n" : "")
+                        . "\n📝 *Observación:*\n{$sugerenciaText}\n\n"
+                        . "🔗 *Revisar en Inbox:*\n{$cursoUrl}";
+
+                    $waRes = WhatsAppService::sendTo($prof->telefono, $waMsg, null, [
+                        'tipo' => 'general',
+                        'id_curso' => $id,
+                    ]);
+                    $whatsappEnviado = !empty($waRes['success']);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Error enviando WhatsApp de revisión académica: ' . $e->getMessage());
+                }
+            } else {
+                $whatsappSinNumero = true;
+            }
+        }
+
+        $canales = [];
+        if ($emailEnviado) $canales[] = 'correo';
+        if ($whatsappEnviado) $canales[] = 'WhatsApp';
+        $extraMsg = !empty($canales)
+            ? ' Notificación enviada por ' . implode(' y ', $canales) . '.'
+            : '';
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Observación guardada.' . $extraMsg,
+            'email_enviado' => $emailEnviado,
+            'whatsapp_enviado' => $whatsappEnviado,
+            'whatsapp_sin_numero' => $whatsappSinNumero,
+        ]);
     }
 
     /**
