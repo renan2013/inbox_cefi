@@ -320,39 +320,86 @@ class ActaOficialPdfService
         $pdf->SetLineWidth(0.2);
         $pdf->SetDrawColor(0, 0, 0);
 
-        $w_nro = 10;
-        $w_nombre = 75;
-        $w_cedula = 30;
-        $w_final = 20;
-        $w_condicion = 26;
+        // Definir anchos para formato Horizontal (Ancho total disponible: 277mm)
+        $w_nro = 8;
+        $w_nombre = 62;
+        $w_cedula = 24;
+        $w_final = 17;
+        $w_condicion = 24;
 
         $ancho_total_disponible = 277;
         $espacio_rubros = $ancho_total_disponible - $w_nro - $w_nombre - $w_cedula - $w_final - $w_condicion;
         $num_rubros = count($rubros);
         $w_rubro = ($num_rubros > 0) ? ($espacio_rubros / $num_rubros) : 0;
 
-        // Cabecera de 2 niveles (Altura 10mm)
+        $ajustarTextoCabeceraRubro = function ($pdf, $texto, $max_w, $max_lines = 3) {
+            $palabras = preg_split('/\s+/', trim($texto));
+            $lineas = [];
+            $actual = '';
+            $usable_w = max(4, $max_w - 1.4);
+
+            foreach ($palabras as $pal) {
+                $cand = ($actual === '') ? $pal : ($actual . ' ' . $pal);
+                if ($pdf->GetStringWidth($pdf->toPdf($cand)) <= $usable_w) {
+                    $actual = $cand;
+                } else {
+                    if ($actual !== '') {
+                        $lineas[] = $actual;
+                        $actual = $pal;
+                    } else {
+                        $rec = $pal;
+                        while (mb_strlen($rec, 'UTF-8') > 1 && $pdf->GetStringWidth($pdf->toPdf($rec)) > $usable_w) {
+                            $rec = mb_substr($rec, 0, -1, 'UTF-8');
+                        }
+                        $lineas[] = $rec;
+                        $actual = '';
+                    }
+                    if (count($lineas) >= $max_lines) {
+                        $actual = '';
+                        break;
+                    }
+                }
+            }
+            if ($actual !== '' && count($lineas) < $max_lines) {
+                $lineas[] = $actual;
+            }
+            return array_slice($lineas, 0, $max_lines);
+        };
+
+        // Cabecera de 2 niveles (Altura 15mm: 10.5mm nombre + 4.5mm porcentaje)
+        $h_hdr_total = 15;
+        $h_hdr_nom = 10.5;
+        $h_hdr_pct = 4.5;
         $y_hdr = $pdf->GetY();
         $pdf->SetFont('Arial', 'B', 8);
         $pdf->SetFillColor(235, 235, 235);
 
         // Columnas fijas
-        $pdf->Cell($w_nro, 10, 'No.', 1, 0, 'C', true);
-        $pdf->Cell($w_nombre, 10, 'Estudiante', 1, 0, 'C', true);
-        $pdf->Cell($w_cedula, 10, $pdf->toPdf('Cédula'), 1, 0, 'C', true);
+        $pdf->Cell($w_nro, $h_hdr_total, 'No.', 1, 0, 'C', true);
+        $pdf->Cell($w_nombre, $h_hdr_total, 'Estudiante', 1, 0, 'C', true);
+        $pdf->Cell($w_cedula, $h_hdr_total, $pdf->toPdf('Cédula'), 1, 0, 'C', true);
 
         // Columnas de Rubros
         if ($w_rubro > 0) {
+            $font_rubro = ($w_rubro >= 22) ? 6.5 : (($w_rubro >= 17) ? 5.8 : 5.2);
+            $line_h = 3.1;
             foreach ($rubros as $rubro) {
                 $x_col = $pdf->GetX();
-                $pdf->SetFont('Arial', 'B', 7);
-                $max_chars = ($w_rubro > 25) ? 22 : 14;
-                $nombre_corto = mb_substr(trim($rubro->rubro), 0, $max_chars, 'UTF-8');
-                $pdf->Cell($w_rubro, 5, $pdf->toPdf($nombre_corto), 'LTR', 0, 'C', true);
+                $pdf->SetFont('Arial', 'B', $font_rubro);
+                $lineas = $ajustarTextoCabeceraRubro($pdf, $rubro->rubro, $w_rubro, 3);
+                if (empty($lineas)) $lineas = ['-'];
 
-                $pdf->SetXY($x_col, $y_hdr + 5);
+                $pdf->Rect($x_col, $y_hdr, $w_rubro, $h_hdr_nom, 'DF');
+                $bloque_h = count($lineas) * $line_h;
+                $y_texto = $y_hdr + max(0.5, ($h_hdr_nom - $bloque_h) / 2);
+                foreach ($lineas as $idx_l => $ln) {
+                    $pdf->SetXY($x_col, $y_texto + ($idx_l * $line_h));
+                    $pdf->Cell($w_rubro, $line_h, $pdf->toPdf($ln), 0, 0, 'C', false);
+                }
+
+                $pdf->SetXY($x_col, $y_hdr + $h_hdr_nom);
                 $pdf->SetFont('Arial', '', 7);
-                $pdf->Cell($w_rubro, 5, (float)$rubro->porcentaje . '%', 'LBR', 0, 'C', true);
+                $pdf->Cell($w_rubro, $h_hdr_pct, (float)$rubro->porcentaje . '%', 1, 0, 'C', true);
 
                 $pdf->SetXY($x_col + $w_rubro, $y_hdr);
             }
@@ -361,17 +408,17 @@ class ActaOficialPdfService
         // Columna TOTAL
         $x_tot = $pdf->GetX();
         $pdf->SetFont('Arial', 'B', 8);
-        $pdf->Cell($w_final, 5, 'TOTAL', 'LTR', 0, 'C', true);
-        $pdf->SetXY($x_tot, $y_hdr + 5);
+        $pdf->Cell($w_final, $h_hdr_nom, 'TOTAL', 'LTR', 0, 'C', true);
+        $pdf->SetXY($x_tot, $y_hdr + $h_hdr_nom);
         $pdf->SetFont('Arial', '', 7);
-        $pdf->Cell($w_final, 5, '100%', 'LBR', 0, 'C', true);
+        $pdf->Cell($w_final, $h_hdr_pct, '100%', 'LBR', 0, 'C', true);
         $pdf->SetXY($x_tot + $w_final, $y_hdr);
 
         // Columna Condición
         $pdf->SetFont('Arial', 'B', 8);
-        $pdf->Cell($w_condicion, 10, $pdf->toPdf('Condición'), 1, 1, 'C', true);
+        $pdf->Cell($w_condicion, $h_hdr_total, $pdf->toPdf('Condición'), 1, 1, 'C', true);
 
-        $pdf->SetY($y_hdr + 10);
+        $pdf->SetY($y_hdr + $h_hdr_total);
 
         // Filas de Estudiantes
         $pdf->SetFont('Arial', '', 7.5);
